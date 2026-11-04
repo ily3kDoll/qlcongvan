@@ -250,7 +250,7 @@ export function DataTable<TData extends RowData>({
           ) : (
             <TableRow>
               <TableCell colSpan={columns.length} className="h-24 text-center">
-                No results.
+                Không có dữ liệu để hiển thị.
               </TableCell>
             </TableRow>
           )}
@@ -259,7 +259,7 @@ export function DataTable<TData extends RowData>({
       <div className="flex items-center justify-between px-2">
         {/* Rows per page selector */}
         <Field orientation="horizontal" className="w-fit">
-          <FieldLabel htmlFor="select-rows-per-page">Rows per page</FieldLabel>
+          <FieldLabel htmlFor="select-rows-per-page">Số hàng mỗi trang</FieldLabel>
           <Select value={String(limit)} onValueChange={handleLimitChange}>
             <SelectTrigger className="w-20" id="select-rows-per-page">
               <SelectValue />

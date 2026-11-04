@@ -1,20 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  AlertCircle,
-  Building,
-  Building2,
-  CheckSquare,
-  Files,
-  FileText,
-  Home,
-  Lock,
-  Search,
-  Send,
-  Share2,
-  Users
-} from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+import { Search } from 'lucide-react'
 import {
   Command,
   CommandDialog,
@@ -27,46 +13,14 @@ import {
   CommandShortcut
 } from '@/components/ui/command'
 import { Button } from '../ui/button'
+import { navigationGroups } from '@/lib/navigation'
 
-type PageItem = {
-  label: string
-  path: string
-  icon: LucideIcon
-}
-
-const pageGroups: { label: string; items: PageItem[] }[] = [
-  {
-    label: 'Điều hướng',
-    items: [{ label: 'Trang chủ', path: '/', icon: Home }]
-  },
-  {
-    label: 'Văn bản',
-    items: [
-      { label: 'Văn bản đến', path: '/incoming-documents', icon: FileText },
-      { label: 'Văn bản đi', path: '/outgoing-documents', icon: Send }
-    ]
-  },
-  {
-    label: 'Cài đặt',
-    items: [
-      { label: 'Đơn vị / phòng ban', path: '/departments', icon: Building2 },
-      { label: 'Người xử lý / người ký', path: '/people', icon: Users },
-      { label: 'Cơ quan gửi / nhận', path: '/partners', icon: Building },
-      { label: 'Yêu cầu xử lý', path: '/requirements', icon: CheckSquare },
-      { label: 'Độ mật', path: '/confidentiality-levels', icon: Lock },
-      { label: 'Loại tài liệu', path: '/document-types', icon: Files },
-      { label: 'Mức độ khẩn', path: '/urgency-levels', icon: AlertCircle },
-      { label: 'Hình thức gửi', path: '/delivery-methods', icon: Share2 }
-    ]
-  }
-]
-
-export default function Header() {
+export default function Header(): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         setOpen((isOpen) => !isOpen)
@@ -77,7 +31,7 @@ export default function Header() {
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  const goToPage = (path: string) => {
+  const goToPage = (path: string): void => {
     setOpen(false)
     navigate(path)
   }
@@ -106,11 +60,11 @@ export default function Header() {
           <CommandInput placeholder="Tìm kiếm trang..." />
           <CommandList>
             <CommandEmpty>Không tìm thấy trang.</CommandEmpty>
-            {pageGroups.map((group, index) => (
+            {navigationGroups.map((group, index): React.JSX.Element => (
               <div key={group.label}>
                 {index > 0 && <CommandSeparator />}
                 <CommandGroup heading={group.label}>
-                  {group.items.map((item) => {
+                  {group.items.map((item): React.JSX.Element => {
                     const Icon = item.icon
                     return (
                       <CommandItem
@@ -118,7 +72,7 @@ export default function Header() {
                         value={item.label}
                         onSelect={() => goToPage(item.path)}
                       >
-                        <Icon />
+                        <Icon aria-hidden="true" />
                         <span>{item.label}</span>
                       </CommandItem>
                     )

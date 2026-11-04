@@ -1,21 +1,17 @@
 import { queryClient } from '@/lib/utils'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { OutgoingDocumentsData } from 'src/shared/type'
+import { DocumentListParams, OutgoingDocumentsData } from 'src/shared/type'
 
 export const outgoingDocumentsKeys = {
   all: ['outgoing-documents'] as const,
   lists: () => [...outgoingDocumentsKeys.all, 'list'] as const,
-  list: (params?: { page?: number; limit?: number; filters?: Array<{ field: string; value: string }> }) =>
+  list: (params?: DocumentListParams) =>
     [...outgoingDocumentsKeys.lists(), params] as const,
   details: () => [...outgoingDocumentsKeys.all, 'detail'] as const,
   detail: (id: number) => [...outgoingDocumentsKeys.details(), id] as const
 }
 
-export function useOutgoingDocuments(params?: {
-  page?: number
-  limit?: number
-  filters?: Array<{ field: string; value: string }>
-}) {
+export function useOutgoingDocuments(params?: DocumentListParams) {
   return useQuery({
     queryKey: outgoingDocumentsKeys.list(params),
     queryFn: () => window.api.outgoingDocuments.getAll(params),

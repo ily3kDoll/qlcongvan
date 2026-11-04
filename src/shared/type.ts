@@ -19,6 +19,13 @@ export type QueryPagination<T> = {
   }
 }
 
+export type DocumentListParams = {
+  page?: number
+  limit?: number
+  keyword?: string
+  filters?: Array<{ field: string; value: string }>
+}
+
 export interface DepartmentData extends DepartmentFormValues {
   id?: number
   created_at?: string

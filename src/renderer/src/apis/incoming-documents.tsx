@@ -1,6 +1,6 @@
 import { queryClient } from '@/lib/utils'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { IncomingDocumentsData, QueryPagination } from 'src/shared/type'
+import { DocumentListParams, IncomingDocumentsData, QueryPagination } from 'src/shared/type'
 
 export const incomingDocumentsKeys = {
   all: ['incoming-documents'] as const,
@@ -8,17 +8,14 @@ export const incomingDocumentsKeys = {
   list: (params?: {
     page?: number
     limit?: number
+    keyword?: string
     filters?: Array<{ field: string; value: string }>
   }) => [...incomingDocumentsKeys.lists(), params] as const,
   details: () => [...incomingDocumentsKeys.all, 'detail'] as const,
   detail: (id: number) => [...incomingDocumentsKeys.details(), id] as const
 }
 
-export function useIncomingDocuments(params?: {
-  page?: number
-  limit?: number
-  filters?: Array<{ field: string; value: string }>
-}) {
+export function useIncomingDocuments(params?: DocumentListParams) {
   return useQuery({
     queryKey: incomingDocumentsKeys.list(params),
     queryFn: () =>

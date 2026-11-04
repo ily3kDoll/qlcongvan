@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { ipcMain } from 'electron'
 import { IPC_CHANNELS } from '../../shared/constants'
-import { OutgoingDocumentsData } from '../../shared/type'
+import { DocumentListParams, OutgoingDocumentsData } from '../../shared/type'
 
 const searchableFields = [
   'so_di',
@@ -38,29 +38,64 @@ export function OutgoingDocumentsRepo(db: Database.Database): void {
     IPC_CHANNELS.OUTGOING_DOCUMENTS.GET_ALL,
     async (
       _,
-      params?: { page?: number; limit?: number; filters?: Array<{ field: string; value: string }> }
+      params?: DocumentListParams
     ) => {
       try {
         const page = params?.page && params.page > 0 ? params.page : 1
         const limit = params?.limit && params.limit > 0 ? params.limit : 15
         const offset = (page - 1) * limit
-        let query = 'SELECT * FROM outgoing_documents'
-        let countQuery = 'SELECT COUNT(*) as total FROM outgoing_documents'
+        let query = `
+          SELECT d.*, t.ten_loai AS type_name, dep.ten_don_vi AS department_name,
+            pe.ho_ten AS signer_name, u.do_khan AS urgency_name,
+            c.do_mat AS confidentiality_name, dl.hinh_thuc AS delivery_name
+          FROM outgoing_documents d
+          LEFT JOIN document_types t ON t.id = d.type_id
+          LEFT JOIN departments dep ON dep.id = d.department_id
+          LEFT JOIN people pe ON pe.id = d.nguoi_ky_id
+          LEFT JOIN urgency_levels u ON u.id = d.urgency_id
+          LEFT JOIN confidentiality_levels c ON c.id = d.confidentiality_id
+          LEFT JOIN delivery_methods dl ON dl.id = d.delivery_id`
+        let countQuery = 'SELECT COUNT(*) as total FROM outgoing_documents d'
         const queryParams: Array<string | number> = []
         const countParams: string[] = []
+
+        const keyword = params?.keyword?.trim()
+        if (keyword) {
+          const searchColumns = [
+            'd.so_di',
+            'd.so_ky_hieu',
+            'd.ngay_ban_hanh',
+            'd.trich_yeu',
+            'd.kinh_gui',
+            'd.noi_nhan',
+            'd.ghi_chu',
+            't.ten_loai',
+            'dep.ten_don_vi',
+            'pe.ho_ten'
+          ]
+          const keywordClause = `(${searchColumns.map((column) => `${column} LIKE ?`).join(' OR ')})`
+          query += ` WHERE ${keywordClause}`
+          countQuery += ` LEFT JOIN document_types t ON t.id = d.type_id
+            LEFT JOIN departments dep ON dep.id = d.department_id
+            LEFT JOIN people pe ON pe.id = d.nguoi_ky_id
+            WHERE ${keywordClause}`
+          const searchValue = `%${keyword}%`
+          queryParams.push(...searchColumns.map(() => searchValue))
+          countParams.push(...searchColumns.map(() => searchValue))
+        }
 
         for (const filter of params?.filters ?? []) {
           if (searchableFields.includes(filter.field) && filter.value) {
             const conjunction = query.includes(' WHERE ') ? ' AND' : ' WHERE'
-            query += `${conjunction} ${filter.field} LIKE ?`
-            countQuery += `${conjunction} ${filter.field} LIKE ?`
+            query += `${conjunction} d.${filter.field} LIKE ?`
+            countQuery += `${conjunction} d.${filter.field} LIKE ?`
             const searchValue = `%${filter.value}%`
             queryParams.push(searchValue)
             countParams.push(searchValue)
           }
         }
 
-        query += ' ORDER BY ngay_ban_hanh DESC, so_di DESC LIMIT ? OFFSET ?'
+        query += ' ORDER BY d.ngay_ban_hanh DESC, d.id DESC LIMIT ? OFFSET ?'
         queryParams.push(limit, offset)
         const data = db.prepare(query).all(...queryParams) as OutgoingDocumentsData[]
         const total = db.prepare(countQuery).get(...countParams) as { total: number }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { JSX } from 'react'
 import { InputGroup, InputGroupInput } from '@/components/ui/input-group'
 
 export interface SearchableInputOption {
@@ -8,6 +9,7 @@ export interface SearchableInputOption {
 
 interface SearchableInputGroupProps {
   id: string
+  'aria-label'?: string
   options: SearchableInputOption[]
   value: number | string | null
   onValueChange: (value: number | string | null) => void
@@ -18,13 +20,14 @@ interface SearchableInputGroupProps {
 
 export function SearchableInputGroup({
   id,
+  'aria-label': ariaLabel,
   options,
   value,
   onValueChange,
-  placeholder = 'Tìm kiếm...',
+  placeholder = 'Tìm kiếm…',
   loading = false,
   error = false
-}: SearchableInputGroupProps) {
+}: SearchableInputGroupProps): JSX.Element {
   const [search, setSearch] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   const skipSync = useRef(false)
@@ -50,6 +53,7 @@ export function SearchableInputGroup({
       <InputGroup>
         <InputGroupInput
           id={id}
+          aria-label={ariaLabel}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={isOpen}

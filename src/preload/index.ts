@@ -11,7 +11,6 @@ import {
   UrgencyLevelsData,
   IncomingDocumentsData,
   OutgoingDocumentsData,
-  DocumentAssignmentsData,
   RequirementData
 } from '../shared/type'
 
@@ -120,8 +119,7 @@ const api = {
 
     deleteOne: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.REQUIREMENTS.DELETE_ONE, id),
 
-    deleteMany: (ids: number[]) =>
-      ipcRenderer.invoke(IPC_CHANNELS.REQUIREMENTS.DELETE_MANY, ids)
+    deleteMany: (ids: number[]) => ipcRenderer.invoke(IPC_CHANNELS.REQUIREMENTS.DELETE_MANY, ids)
   },
   people: {
     getAll: (params?: {
@@ -188,22 +186,19 @@ const api = {
     getAll: (params?: {
       page?: number
       limit?: number
+      keyword?: string
       filters?: Array<{ field: string; value: string }>
     }) => ipcRenderer.invoke(IPC_CHANNELS.INCOMING_DOCUMENTS.GET_ALL, params),
 
     getOne: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.INCOMING_DOCUMENTS.GET_ONE, id),
 
-    create: (
-      data: Omit<IncomingDocumentsData, 'id' | 'created_at'>
-    ) => ipcRenderer.invoke(IPC_CHANNELS.INCOMING_DOCUMENTS.CREATE, data),
+    create: (data: Omit<IncomingDocumentsData, 'id' | 'created_at'>) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INCOMING_DOCUMENTS.CREATE, data),
 
-    update: (
-      id: number,
-      data: Partial<Omit<IncomingDocumentsData, 'id' | 'created_at'>>
-    ) => ipcRenderer.invoke(IPC_CHANNELS.INCOMING_DOCUMENTS.UPDATE, { id, data }),
+    update: (id: number, data: Partial<Omit<IncomingDocumentsData, 'id' | 'created_at'>>) =>
+      ipcRenderer.invoke(IPC_CHANNELS.INCOMING_DOCUMENTS.UPDATE, { id, data }),
 
-    deleteOne: (id: number) =>
-      ipcRenderer.invoke(IPC_CHANNELS.INCOMING_DOCUMENTS.DELETE_ONE, id),
+    deleteOne: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.INCOMING_DOCUMENTS.DELETE_ONE, id),
 
     deleteMany: (ids: number[]) =>
       ipcRenderer.invoke(IPC_CHANNELS.INCOMING_DOCUMENTS.DELETE_MANY, ids)
@@ -212,6 +207,7 @@ const api = {
     getAll: (params?: {
       page?: number
       limit?: number
+      keyword?: string
       filters?: Array<{ field: string; value: string }>
     }) => ipcRenderer.invoke(IPC_CHANNELS.OUTGOING_DOCUMENTS.GET_ALL, params),
 
@@ -227,46 +223,6 @@ const api = {
 
     deleteMany: (ids: number[]) =>
       ipcRenderer.invoke(IPC_CHANNELS.OUTGOING_DOCUMENTS.DELETE_MANY, ids)
-  },
-  documentAssignments: {
-    getAll: (params?: {
-      page?: number
-      limit?: number
-      filters?: Array<{ field: string; value: string }>
-    }) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENT_ASSIGNMENTS.GET_ALL, params),
-
-    getOne: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENT_ASSIGNMENTS.GET_ONE, id),
-
-    create: (
-      data: Omit<
-        DocumentAssignmentsData,
-        | 'id'
-        | 'incoming_so_den'
-        | 'incoming_nam'
-        | 'incoming_trich_yeu'
-        | 'person_ho_ten'
-      >
-    ) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENT_ASSIGNMENTS.CREATE, data),
-
-    update: (
-      id: number,
-      data: Partial<
-        Omit<
-          DocumentAssignmentsData,
-          | 'id'
-          | 'incoming_so_den'
-          | 'incoming_nam'
-          | 'incoming_trich_yeu'
-          | 'person_ho_ten'
-        >
-      >
-    ) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENT_ASSIGNMENTS.UPDATE, { id, data }),
-
-    deleteOne: (id: number) =>
-      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENT_ASSIGNMENTS.DELETE_ONE, id),
-
-    deleteMany: (ids: number[]) =>
-      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENT_ASSIGNMENTS.DELETE_MANY, ids)
   }
 }
 

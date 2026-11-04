@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Download, FileText, Plus, Save, X } from 'lucide-react'
+import { Download, FileText, Plus, RefreshCw, Save, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -16,7 +16,6 @@ import {
   useIncomingDocuments,
   useUpdateIncomingDocument
 } from '@/apis/incoming-documents'
-import { SearchFilterItem } from '@/components/ui/data-table'
 import { toast } from 'sonner'
 import { IncomingDocumentsData } from 'src/shared/type'
 import { SearchableInputGroup, SearchableInputOption } from '@/components/ui/searchable-input-group'
@@ -204,8 +203,8 @@ export function IncomingDocuments() {
   const urgencyLevelsQuery = useUrgencyLevels({ page: 1, limit: 1000 })
   const confidentialityLevelsQuery = useConfidentialityLevels({ page: 1, limit: 1000 })
   const peopleQuery = usePeople({ page: 1, limit: 1000 })
-  const [pagination] = useState({ page: 1, limit: 25, total: 0, totalPages: 1 })
-  const [filters] = useState<SearchFilterItem[]>([])
+  const [pagination, setPagination] = useState({ page: 1, limit: 25 })
+  const [keyword, setKeyword] = useState('')
   const [newDocument, setNewDocument] = useState<EditableIncomingDocument | null>(null)
   const [drafts, setDrafts] = useState<Record<number, Partial<IncomingDocumentsData>>>({})
   const [activeEditingId, setActiveEditingId] = useState<number | null>(null)
@@ -214,8 +213,8 @@ export function IncomingDocuments() {
   >({})
   const incomingDocuments = useIncomingDocuments({
     page: pagination.page,
-    limit: 1000,
-    filters
+    limit: pagination.limit,
+    keyword
   })
   const createMutation = useCreateIncomingDocument()
   const updateMutation = useUpdateIncomingDocument()
@@ -414,13 +413,11 @@ export function IncomingDocuments() {
         return next
       })
       if (id === activeEditingId) setActiveEditingId(null)
-      if (id === activeEditingId) {
-        setValidationErrors((current) => {
-          const next = { ...current }
-          delete next[id]
-          return next
-        })
-      }
+      setValidationErrors((current) => {
+        const next = { ...current }
+        delete next[id]
+        return next
+      })
     }
   }
 
@@ -506,27 +503,38 @@ export function IncomingDocuments() {
     })
 
     return {
-      total: documents.length,
+      total: incomingDocuments.data?.pagination.total ?? documents.length,
       chuaXuLy,
       dangXuLy,
       quaHan,
       sapToiHan,
       daXong
     }
-  }, [documents, drafts])
+  }, [documents, drafts, incomingDocuments.data?.pagination.total])
 
-  const options = {
-    partners: toOptions(partnersQuery.data?.data ?? [], (item) => item.ten),
-    documentTypes: toOptions(documentTypesQuery.data?.data ?? [], (item) => item.ten_loai),
-    urgencyLevels: toOptions(urgencyLevelsQuery.data?.data ?? [], (item) => item.do_khan),
-    confidentialityLevels: toOptions(
-      confidentialityLevelsQuery.data?.data ?? [],
-      (item) => item.do_mat
-    ),
-    requirements: toOptions(requirementsQuery.data?.data ?? [], (item) => item.ten),
-    departments: toOptions(departmentsQuery.data?.data ?? [], (item) => item.ten_don_vi),
-    peoples: toOptions(peopleQuery.data?.data ?? [], (item) => item.ho_ten)
-  }
+  const options = useMemo(
+    () => ({
+      partners: toOptions(partnersQuery.data?.data ?? [], (item) => item.ten),
+      documentTypes: toOptions(documentTypesQuery.data?.data ?? [], (item) => item.ten_loai),
+      urgencyLevels: toOptions(urgencyLevelsQuery.data?.data ?? [], (item) => item.do_khan),
+      confidentialityLevels: toOptions(
+        confidentialityLevelsQuery.data?.data ?? [],
+        (item) => item.do_mat
+      ),
+      requirements: toOptions(requirementsQuery.data?.data ?? [], (item) => item.ten),
+      departments: toOptions(departmentsQuery.data?.data ?? [], (item) => item.ten_don_vi),
+      peoples: toOptions(peopleQuery.data?.data ?? [], (item) => item.ho_ten)
+    }),
+    [
+      partnersQuery.data?.data,
+      documentTypesQuery.data?.data,
+      urgencyLevelsQuery.data?.data,
+      confidentialityLevelsQuery.data?.data,
+      requirementsQuery.data?.data,
+      departmentsQuery.data?.data,
+      peopleQuery.data?.data
+    ]
+  )
   const activeEditingRow =
     activeEditingId === newDocument?.id
       ? newDocument
@@ -537,9 +545,14 @@ export function IncomingDocuments() {
     rowId !== undefined && validationErrors[rowId]?.[field]
       ? 'border-destructive ring-1 ring-destructive/20'
       : ''
+  const isSaving = createMutation.isPending || updateMutation.isPending
 
   return (
-    <div className="w-full space-y-4 pb-20">
+    <div
+      className="w-full space-y-4 pb-20"
+      aria-live="polite"
+      aria-busy={incomingDocuments.isFetching}
+    >
       {/* Header */}
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-2">
@@ -547,16 +560,50 @@ export function IncomingDocuments() {
           <h1 className="text-xl font-bold text-blue-700 uppercase tracking-wide">CÔNG VĂN ĐẾN</h1>
         </div>
 
-        <Button onClick={handleTaoCongVan} className="gap-2">
-          <Plus className="h-4 w-4" />
-          Tạo công văn đến
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void incomingDocuments.refetch()}
+            disabled={incomingDocuments.isFetching}
+            aria-label="Làm mới danh sách văn bản đến"
+            title="Làm mới danh sách"
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={cn('h-4 w-4', incomingDocuments.isFetching && 'animate-spin')}
+            />
+          </Button>
+          <Button onClick={handleTaoCongVan} className="gap-2">
+            <Plus className="h-4 w-4" />
+            Tạo công văn đến
+          </Button>
+        </div>
       </div>
 
       <p className="text-xs text-muted-foreground">
         Vào sổ: gõ cơ quan gửi, số ký hiệu, trích yếu là số đến và ngày đến tự điền. Giao xử lý:
         chọn đơn vị / người; hạn trống thì tự tính theo số văn bản đi phúc đáp.
       </p>
+      <div className="flex items-center gap-2">
+        <Search className="h-4 w-4 text-muted-foreground" />
+        <label htmlFor="incoming-documents-search" className="sr-only">
+          Tìm kiếm văn bản đến
+        </label>
+        <Input
+          id="incoming-documents-search"
+          name="incoming-documents-search"
+          type="search"
+          aria-label="Tìm kiếm văn bản đến"
+          value={keyword}
+          onChange={(event) => {
+            setKeyword(event.target.value)
+            setPagination((current) => ({ ...current, page: 1 }))
+          }}
+          placeholder="Tìm số đến, số ký hiệu, trích yếu, cơ quan gửi…"
+          className="h-9 max-w-xl"
+        />
+      </div>
       <div className="flex items-center gap-3 flex-wrap text-xs">
         <span>
           Tổng: <strong className="text-blue-600">{stats.total}</strong> văn bản
@@ -583,320 +630,402 @@ export function IncomingDocuments() {
         </span>
       </div>
 
-      <Table>
-        <TableHeader>
-          <TableRow className="bg-slate-50 hover:bg-slate-50">
-            <TableHead
-              colSpan={2}
-              className="text-center font-semibold text-slate-700 border-r bg-blue-50"
-            >
-              TIẾP NHẬN
-            </TableHead>
-            <TableHead
-              colSpan={1}
-              className="text-center font-semibold text-slate-700 border-r bg-emerald-50"
-            >
-              TÌNH TRẠNG
-            </TableHead>
-            <TableHead
-              colSpan={7}
-              className="text-center font-semibold text-slate-700 bg-violet-50"
-            >
-              VĂN BẢN ĐẾN
-            </TableHead>
-            <TableHead
-              colSpan={8}
-              className="text-center font-semibold text-[#B95E19] bg-[#FBC49F]"
-            >
-              Giao và xử lý
-            </TableHead>
-          </TableRow>
-
-          <TableRow className="bg-slate-50/80">
-            <TableHead className="min-w-20 text-center font-medium border-r">Số đến</TableHead>
-            <TableHead className="text-center font-medium border-r">Ngày đến</TableHead>
-            <TableHead className="text-center font-medium border-r bg-emerald-50/50">
-              Tình trạng
-            </TableHead>
-            <TableHead className="min-w-25 font-medium">Cơ quan gửi</TableHead>
-            <TableHead className="min-w-25 font-medium">Số, ký hiệu văn bản</TableHead>
-            <TableHead className="text-center font-medium">Ngày văn bản</TableHead>
-            <TableHead className="min-w-25 font-medium">Loại văn bản</TableHead>
-            <TableHead className="min-w-25 font-medium">Trích yếu nội dung</TableHead>
-            <TableHead className="min-w-25 text-center font-medium">Độ khẩn</TableHead>
-            <TableHead className="min-w-25 text-center font-medium">Độ mật</TableHead>
-
-            <TableHead className="min-w-25 font-medium text-[#D18B3E] bg-[#FDE9DF]">
-              Yêu cầu
-            </TableHead>
-            <TableHead className="min-w-25 font-medium text-[#D18B3E] bg-[#FDE9DF]">
-              Ý kiến chỉ đạo
-            </TableHead>
-            <TableHead className="min-w-25 text-center font-medium text-[#D18B3E] bg-[#FDE9DF]">
-              Đơn vị chủ trì
-            </TableHead>
-            <TableHead className="min-w-25 font-medium text-[#D18B3E] bg-[#FDE9DF]">
-              Người xử lý
-            </TableHead>
-            <TableHead className="min-w-25 font-medium text-[#D18B3E] bg-[#FDE9DF]">
-              Hạn xử lý
-            </TableHead>
-            <TableHead className="text-center font-medium text-[#D18B3E] bg-[#FDE9DF]">
-              Ngày hoàn thành
-            </TableHead>
-            <TableHead className="min-w-25 text-center font-medium text-[#D18B3E] bg-[#FDE9DF]">
-              Kết quả/ghi chú
-            </TableHead>
-            <TableHead className="w-36 text-center font-medium">Thao tác</TableHead>
-          </TableRow>
-        </TableHeader>
-
-        <TableBody>
-          {/* Chỉ render các hàng dữ liệu khi có (kể cả hàng đang nhập) */}
-          {documents.map((sourceRow) => {
-            const row = getDocumentWithDraft(sourceRow)
-            const status = getDocumentStatus(row)
-            const isActiveEditingRow = row.id === activeEditingId
-            return (
-              <TableRow
-                key={row.id}
-                className={cn(
-                  'h-4',
-                  isActiveEditingRow
-                    ? 'bg-blue-50/70 hover:bg-blue-50'
-                    : row.isNew
-                      ? 'bg-amber-50/40 hover:bg-amber-50/60'
-                      : 'hover:bg-slate-50/50'
-                )}
+      <div className="overflow-x-auto rounded-lg border">
+        <Table>
+          <caption className="sr-only">Danh sách công văn đến</caption>
+          <TableHeader>
+            <TableRow className="bg-slate-50 hover:bg-slate-50">
+              <TableHead
+                colSpan={2}
+                className="text-center font-semibold text-slate-700 border-r bg-blue-50"
               >
-                {/* TIẾP NHẬN */}
-                <TableCell className="text-center border-r font-medium">
-                  <Input
-                    type="number"
-                    value={row.so_den ?? 0}
-                    onChange={(e) => handleChange(row.id, 'so_den', e.target.value)}
-                    readOnly={row.isNew}
-                    min={1}
-                    step={1}
-                    placeholder="Số đến"
-                    className={fieldErrorClass(row.id, 'so_den')}
-                  />
-                </TableCell>
+                TIẾP NHẬN
+              </TableHead>
+              <TableHead
+                colSpan={1}
+                className="text-center font-semibold text-slate-700 border-r bg-emerald-50"
+              >
+                TÌNH TRẠNG
+              </TableHead>
+              <TableHead
+                colSpan={7}
+                className="text-center font-semibold text-slate-700 bg-violet-50"
+              >
+                VĂN BẢN ĐẾN
+              </TableHead>
+              <TableHead
+                colSpan={8}
+                className="text-center font-semibold text-[#B95E19] bg-[#FBC49F]"
+              >
+                Giao và xử lý
+              </TableHead>
+            </TableRow>
 
-                <TableCell className="text-center border-r">
-                  <Input
-                    type="date"
-                    value={row.ngay_den ?? ''}
-                    onChange={(e) => handleChange(row.id, 'ngay_den', e.target.value)}
-                    className={cn('w-27', fieldErrorClass(row.id, 'ngay_den'))}
-                  />
-                </TableCell>
+            <TableRow className="bg-slate-50/80">
+              <TableHead className="min-w-20 text-center font-medium border-r">Số đến</TableHead>
+              <TableHead className="text-center font-medium border-r">Ngày đến</TableHead>
+              <TableHead className="text-center font-medium border-r bg-emerald-50/50">
+                Tình trạng
+              </TableHead>
+              <TableHead className="min-w-25 font-medium">Cơ quan gửi</TableHead>
+              <TableHead className="min-w-25 font-medium">Số, ký hiệu văn bản</TableHead>
+              <TableHead className="text-center font-medium">Ngày văn bản</TableHead>
+              <TableHead className="min-w-25 font-medium">Loại văn bản</TableHead>
+              <TableHead className="min-w-25 font-medium">Trích yếu nội dung</TableHead>
+              <TableHead className="min-w-25 text-center font-medium">Độ khẩn</TableHead>
+              <TableHead className="min-w-25 text-center font-medium">Độ mật</TableHead>
 
-                {/* TÌNH TRẠNG */}
-                <TableCell className="border-r">
-                  <Badge
-                    variant="outline"
-                    className={cn('gap-1.5 px-2.5 py-1 whitespace-nowrap', status.className)}
-                  >
-                    {status.label}
-                  </Badge>
-                </TableCell>
+              <TableHead className="min-w-25 font-medium text-[#D18B3E] bg-[#FDE9DF]">
+                Yêu cầu
+              </TableHead>
+              <TableHead className="min-w-25 font-medium text-[#D18B3E] bg-[#FDE9DF]">
+                Ý kiến chỉ đạo
+              </TableHead>
+              <TableHead className="min-w-25 text-center font-medium text-[#D18B3E] bg-[#FDE9DF]">
+                Đơn vị chủ trì
+              </TableHead>
+              <TableHead className="min-w-25 font-medium text-[#D18B3E] bg-[#FDE9DF]">
+                Người xử lý
+              </TableHead>
+              <TableHead className="min-w-25 font-medium text-[#D18B3E] bg-[#FDE9DF]">
+                Hạn xử lý
+              </TableHead>
+              <TableHead className="text-center font-medium text-[#D18B3E] bg-[#FDE9DF]">
+                Ngày hoàn thành
+              </TableHead>
+              <TableHead className="min-w-25 text-center font-medium text-[#D18B3E] bg-[#FDE9DF]">
+                Kết quả/ghi chú
+              </TableHead>
+              <TableHead className="w-36 text-center font-medium">Thao tác</TableHead>
+            </TableRow>
+          </TableHeader>
 
-                {/* VĂN BẢN ĐẾN */}
-                <TableCell>
-                  <SearchableInputGroup
-                    id={'partner_id'}
-                    options={options.partners}
-                    value={row.partner_id ?? null}
-                    onValueChange={(value) => handleChange(row.id, 'partner_id', value)}
-                    loading={createMutation.isPending}
-                    error={
-                      createMutation.isError ||
-                      Boolean(row.id !== undefined && validationErrors[row.id]?.partner_id)
-                    }
-                  />
-                </TableCell>
-
-                <TableCell>
-                  <Input
-                    value={row.so_ky_hieu_goc ?? ''}
-                    onChange={(e) => handleChange(row.id, 'so_ky_hieu_goc', e.target.value)}
-                    className={cn('h-8', fieldErrorClass(row.id, 'so_ky_hieu_goc'))}
-                    placeholder="Số, ký hiệu"
-                  />
-                </TableCell>
-
-                <TableCell className="text-center">
-                  <Input
-                    type="date"
-                    value={row.ngay_van_ban ?? ''}
-                    onChange={(e) => handleChange(row.id, 'ngay_van_ban', e.target.value)}
-                    className={cn('w-27', fieldErrorClass(row.id, 'ngay_van_ban'))}
-                  />
-                </TableCell>
-
-                <TableCell>
-                  <SearchableInputGroup
-                    id={'type_id'}
-                    options={options.documentTypes}
-                    value={row.type_id ?? null}
-                    onValueChange={(value) => handleChange(row.id, 'type_id', value)}
-                    loading={createMutation.isPending}
-                    error={
-                      createMutation.isError ||
-                      Boolean(row.id !== undefined && validationErrors[row.id]?.type_id)
-                    }
-                  />
-                </TableCell>
-
-                <TableCell>
-                  <Input
-                    value={row.trich_yeu ?? ''}
-                    onChange={(e) => handleChange(row.id, 'trich_yeu', e.target.value)}
-                    className={cn('h-8', fieldErrorClass(row.id, 'trich_yeu'))}
-                    placeholder="Trích yếu nội dung"
-                  />
-                </TableCell>
-
-                <TableCell className="text-center">
-                  <SearchableInputGroup
-                    id={'urgency_id'}
-                    options={options.urgencyLevels}
-                    value={row.urgency_id ?? null}
-                    onValueChange={(value) => handleChange(row.id, 'urgency_id', value)}
-                    loading={createMutation.isPending}
-                    error={
-                      createMutation.isError ||
-                      Boolean(row.id !== undefined && validationErrors[row.id]?.urgency_id)
-                    }
-                  />
-                </TableCell>
-
-                <TableCell className="text-center">
-                  <SearchableInputGroup
-                    id={'confidentiality_id'}
-                    options={options.confidentialityLevels}
-                    value={row.confidentiality_id ?? null}
-                    onValueChange={(value) => handleChange(row.id, 'confidentiality_id', value)}
-                    loading={createMutation.isPending}
-                    error={
-                      createMutation.isError ||
-                      Boolean(
-                        row.id !== undefined && validationErrors[row.id]?.confidentiality_id
-                      )
-                    }
-                  />
-                </TableCell>
-
-                {/* GIAO VÀ XỬ LÝ */}
-                <TableCell>
-                  <SearchableInputGroup
-                    id={'requirement_id'}
-                    options={options.requirements}
-                    value={row.requirement_id ?? null}
-                    onValueChange={(value) => handleChange(row.id, 'requirement_id', value)}
-                    loading={createMutation.isPending}
-                    error={
-                      createMutation.isError ||
-                      Boolean(row.id !== undefined && validationErrors[row.id]?.requirement_id)
-                    }
-                  />
-                </TableCell>
-
-                <TableCell>
-                  <Input
-                    value={row.y_kien ?? ''}
-                    onChange={(e) => handleChange(row.id, 'y_kien', e.target.value)}
-                    className="h-8"
-                    placeholder="Ý kiến chỉ đạo"
-                  />
-                </TableCell>
-
-                <TableCell className="text-center">
-                  <SearchableInputGroup
-                    id={'department_id'}
-                    options={options.departments}
-                    value={row.department_id ?? null}
-                    onValueChange={(value) => handleChange(row.id, 'department_id', value)}
-                    loading={createMutation.isPending}
-                    error={
-                      createMutation.isError ||
-                      Boolean(row.id !== undefined && validationErrors[row.id]?.department_id)
-                    }
-                  />
-                </TableCell>
-
-                <TableCell>
-                  <SearchableInputGroup
-                    id={'people_id'}
-                    options={options.peoples}
-                    value={row.people_id ?? null}
-                    onValueChange={(value) => handleChange(row.id, 'people_id', value)}
-                    loading={createMutation.isPending}
-                    error={
-                      createMutation.isError ||
-                      Boolean(row.id !== undefined && validationErrors[row.id]?.people_id)
-                    }
-                  />
-                </TableCell>
-
-                <TableCell>
-                  <Input
-                    type="date"
-                    value={row.han_xu_ly ?? ''}
-                    onChange={(e) => handleChange(row.id, 'han_xu_ly', e.target.value)}
-                    className={cn('w-27', fieldErrorClass(row.id, 'han_xu_ly'))}
-                  />
-                </TableCell>
-
-                <TableCell className="text-center">
-                  <Input
-                    type="date"
-                    value={row.ngay_hoan_thanh ?? ''}
-                    onChange={(e) => handleChange(row.id, 'ngay_hoan_thanh', e.target.value)}
-                    className={cn('w-27', fieldErrorClass(row.id, 'ngay_hoan_thanh'))}
-                  />
-                </TableCell>
-                <TableCell className="text-center">
-                  <Input
-                    value={row.ghi_chu ?? ''}
-                    onChange={(e) => handleChange(row.id, 'ghi_chu', e.target.value)}
-                  />
-                </TableCell>
-
-                <TableCell className="text-center">
-                  <div className="flex items-center justify-center gap-1 flex-wrap">
-                    {!row.isNew && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="px-2 gap-1"
-                        onClick={() => void handleDownloadWord(row)}
-                        title="Tải xuống Word"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        Tải xuống
-                      </Button>
-                    )}
-                    {row.isNew || drafts[row.id ?? 0] ? (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="px-2"
-                          onClick={() => handleCancel(row.id)}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </Button>
-                      </>
-                    ) : null}
-                  </div>
+          <TableBody>
+            {incomingDocuments.isPending && documents.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={18} className="h-24 text-center text-muted-foreground">
+                  Đang tải danh sách…
                 </TableCell>
               </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
+            )}
+            {!incomingDocuments.isPending &&
+              !incomingDocuments.isError &&
+              documents.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={18} className="h-24 text-center text-muted-foreground">
+                    Không có văn bản phù hợp.
+                  </TableCell>
+                </TableRow>
+              )}
+            {incomingDocuments.isError && (
+              <TableRow>
+                <TableCell colSpan={18} className="h-24 text-center text-destructive">
+                  Không thể tải danh sách. Vui lòng thử lại.
+                </TableCell>
+              </TableRow>
+            )}
+            {/* Chỉ render các hàng dữ liệu khi có (kể cả hàng đang nhập) */}
+            {documents.map((sourceRow) => {
+              const row = getDocumentWithDraft(sourceRow)
+              const status = getDocumentStatus(row)
+              const isActiveEditingRow = row.id === activeEditingId
+              return (
+                <TableRow
+                  key={row.id}
+                  className={cn(
+                    'h-4',
+                    isActiveEditingRow
+                      ? 'bg-blue-50/70 hover:bg-blue-50'
+                      : row.isNew
+                        ? 'bg-amber-50/40 hover:bg-amber-50/60'
+                        : 'hover:bg-slate-50/50'
+                  )}
+                >
+                  {/* TIẾP NHẬN */}
+                  <TableCell className="text-center border-r font-medium">
+                    <Input
+                      id={`incoming-${row.id}-so-den`}
+                      name={`incoming-${row.id}-so-den`}
+                      type="number"
+                      aria-label="Số đến"
+                      value={row.so_den ?? 0}
+                      onChange={(e) => handleChange(row.id, 'so_den', e.target.value)}
+                      readOnly={row.isNew}
+                      min={1}
+                      step={1}
+                      placeholder="Số đến"
+                      className={fieldErrorClass(row.id, 'so_den')}
+                    />
+                  </TableCell>
+
+                  <TableCell className="text-center border-r">
+                    <Input
+                      id={`incoming-${row.id}-ngay-den`}
+                      name={`incoming-${row.id}-ngay-den`}
+                      type="date"
+                      aria-label="Ngày đến"
+                      value={row.ngay_den ?? ''}
+                      onChange={(e) => handleChange(row.id, 'ngay_den', e.target.value)}
+                      className={cn('w-27', fieldErrorClass(row.id, 'ngay_den'))}
+                    />
+                  </TableCell>
+
+                  {/* TÌNH TRẠNG */}
+                  <TableCell className="border-r">
+                    <Badge
+                      variant="outline"
+                      className={cn('gap-1.5 px-2.5 py-1 whitespace-nowrap', status.className)}
+                    >
+                      {status.label}
+                    </Badge>
+                  </TableCell>
+
+                  {/* VĂN BẢN ĐẾN */}
+                  <TableCell>
+                    <SearchableInputGroup
+                      id={`incoming-${row.id}-partner`}
+                      aria-label="Cơ quan gửi"
+                      options={options.partners}
+                      value={row.partner_id ?? null}
+                      onValueChange={(value) => handleChange(row.id, 'partner_id', value)}
+                      loading={isSaving}
+                      error={
+                        createMutation.isError ||
+                        updateMutation.isError ||
+                        Boolean(row.id !== undefined && validationErrors[row.id]?.partner_id)
+                      }
+                    />
+                  </TableCell>
+
+                  <TableCell>
+                    <Input
+                      value={row.so_ky_hieu_goc ?? ''}
+                      onChange={(e) => handleChange(row.id, 'so_ky_hieu_goc', e.target.value)}
+                      className={cn('h-8', fieldErrorClass(row.id, 'so_ky_hieu_goc'))}
+                      placeholder="Số, ký hiệu…"
+                      aria-label="Số, ký hiệu văn bản"
+                    />
+                  </TableCell>
+
+                  <TableCell className="text-center">
+                    <Input
+                      type="date"
+                      value={row.ngay_van_ban ?? ''}
+                      aria-label="Ngày văn bản"
+                      onChange={(e) => handleChange(row.id, 'ngay_van_ban', e.target.value)}
+                      className={cn('w-27', fieldErrorClass(row.id, 'ngay_van_ban'))}
+                    />
+                  </TableCell>
+
+                  <TableCell>
+                    <SearchableInputGroup
+                      id={`incoming-${row.id}-type`}
+                      aria-label="Loại văn bản"
+                      options={options.documentTypes}
+                      value={row.type_id ?? null}
+                      onValueChange={(value) => handleChange(row.id, 'type_id', value)}
+                      loading={isSaving}
+                      error={
+                        createMutation.isError ||
+                        updateMutation.isError ||
+                        Boolean(row.id !== undefined && validationErrors[row.id]?.type_id)
+                      }
+                    />
+                  </TableCell>
+
+                  <TableCell>
+                    <Input
+                      value={row.trich_yeu ?? ''}
+                      onChange={(e) => handleChange(row.id, 'trich_yeu', e.target.value)}
+                      className={cn('h-8', fieldErrorClass(row.id, 'trich_yeu'))}
+                      placeholder="Trích yếu nội dung…"
+                      aria-label="Trích yếu nội dung"
+                    />
+                  </TableCell>
+
+                  <TableCell className="text-center">
+                    <SearchableInputGroup
+                      id={`incoming-${row.id}-urgency`}
+                      aria-label="Độ khẩn"
+                      options={options.urgencyLevels}
+                      value={row.urgency_id ?? null}
+                      onValueChange={(value) => handleChange(row.id, 'urgency_id', value)}
+                      loading={isSaving}
+                      error={
+                        createMutation.isError ||
+                        updateMutation.isError ||
+                        Boolean(row.id !== undefined && validationErrors[row.id]?.urgency_id)
+                      }
+                    />
+                  </TableCell>
+
+                  <TableCell className="text-center">
+                    <SearchableInputGroup
+                      id={`incoming-${row.id}-confidentiality`}
+                      aria-label="Độ mật"
+                      options={options.confidentialityLevels}
+                      value={row.confidentiality_id ?? null}
+                      onValueChange={(value) => handleChange(row.id, 'confidentiality_id', value)}
+                      loading={isSaving}
+                      error={
+                        createMutation.isError ||
+                        updateMutation.isError ||
+                        Boolean(
+                          row.id !== undefined && validationErrors[row.id]?.confidentiality_id
+                        )
+                      }
+                    />
+                  </TableCell>
+
+                  {/* GIAO VÀ XỬ LÝ */}
+                  <TableCell>
+                    <SearchableInputGroup
+                      id={`incoming-${row.id}-requirement`}
+                      aria-label="Yêu cầu"
+                      options={options.requirements}
+                      value={row.requirement_id ?? null}
+                      onValueChange={(value) => handleChange(row.id, 'requirement_id', value)}
+                      loading={isSaving}
+                      error={
+                        createMutation.isError ||
+                        updateMutation.isError ||
+                        Boolean(row.id !== undefined && validationErrors[row.id]?.requirement_id)
+                      }
+                    />
+                  </TableCell>
+
+                  <TableCell>
+                    <Input
+                      value={row.y_kien ?? ''}
+                      onChange={(e) => handleChange(row.id, 'y_kien', e.target.value)}
+                      className="h-8"
+                      placeholder="Ý kiến chỉ đạo…"
+                      aria-label="Ý kiến chỉ đạo"
+                    />
+                  </TableCell>
+
+                  <TableCell className="text-center">
+                    <SearchableInputGroup
+                      id={`incoming-${row.id}-department`}
+                      aria-label="Đơn vị chủ trì"
+                      options={options.departments}
+                      value={row.department_id ?? null}
+                      onValueChange={(value) => handleChange(row.id, 'department_id', value)}
+                      loading={isSaving}
+                      error={
+                        createMutation.isError ||
+                        updateMutation.isError ||
+                        Boolean(row.id !== undefined && validationErrors[row.id]?.department_id)
+                      }
+                    />
+                  </TableCell>
+
+                  <TableCell>
+                    <SearchableInputGroup
+                      id={`incoming-${row.id}-people`}
+                      aria-label="Người xử lý"
+                      options={options.peoples}
+                      value={row.people_id ?? null}
+                      onValueChange={(value) => handleChange(row.id, 'people_id', value)}
+                      loading={isSaving}
+                      error={
+                        createMutation.isError ||
+                        updateMutation.isError ||
+                        Boolean(row.id !== undefined && validationErrors[row.id]?.people_id)
+                      }
+                    />
+                  </TableCell>
+
+                  <TableCell>
+                    <Input
+                      type="date"
+                      value={row.han_xu_ly ?? ''}
+                      aria-label="Hạn xử lý"
+                      onChange={(e) => handleChange(row.id, 'han_xu_ly', e.target.value)}
+                      className={cn('w-27', fieldErrorClass(row.id, 'han_xu_ly'))}
+                    />
+                  </TableCell>
+
+                  <TableCell className="text-center">
+                    <Input
+                      type="date"
+                      value={row.ngay_hoan_thanh ?? ''}
+                      aria-label="Ngày hoàn thành"
+                      onChange={(e) => handleChange(row.id, 'ngay_hoan_thanh', e.target.value)}
+                      className={cn('w-27', fieldErrorClass(row.id, 'ngay_hoan_thanh'))}
+                    />
+                  </TableCell>
+                  <TableCell className="text-center">
+                    <Input
+                      value={row.ghi_chu ?? ''}
+                      onChange={(e) => handleChange(row.id, 'ghi_chu', e.target.value)}
+                      aria-label="Kết quả hoặc ghi chú"
+                    />
+                  </TableCell>
+
+                  <TableCell className="text-center">
+                    <div className="flex items-center justify-center gap-1 flex-wrap">
+                      {!row.isNew && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="px-2 gap-1"
+                          onClick={() => void handleDownloadWord(row)}
+                          title="Tải xuống Word"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Tải xuống
+                        </Button>
+                      )}
+                      {row.isNew || drafts[row.id ?? 0] ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="px-2"
+                            onClick={() => handleCancel(row.id)}
+                            aria-label={`Hủy thay đổi văn bản số ${row.so_den}`}
+                            title="Hủy thay đổi"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        </>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </div>
+      <div className="flex items-center justify-between text-sm text-muted-foreground">
+        <span>
+          Trang {incomingDocuments.data?.pagination.page ?? pagination.page} /{' '}
+          {incomingDocuments.data?.pagination.totalPages ?? 1}
+        </span>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pagination.page <= 1 || incomingDocuments.isFetching}
+            onClick={() => setPagination((current) => ({ ...current, page: current.page - 1 }))}
+          >
+            Trước
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={
+              pagination.page >= (incomingDocuments.data?.pagination.totalPages ?? 1) ||
+              incomingDocuments.isFetching
+            }
+            onClick={() => setPagination((current) => ({ ...current, page: current.page + 1 }))}
+          >
+            Sau
+          </Button>
+        </div>
+      </div>
       {activeEditingRow && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-white/95 px-4 py-3 shadow-[0_-4px_12px_rgba(15,23,42,0.12)] backdrop-blur">
           <div className="mx-auto flex max-w-screen-2xl items-center justify-between gap-3">
@@ -919,7 +1048,7 @@ export function IncomingDocuments() {
                 className="gap-2"
               >
                 <Save className="h-4 w-4" />
-                {createMutation.isPending || updateMutation.isPending ? 'Đang lưu...' : 'Lưu'}
+                {createMutation.isPending || updateMutation.isPending ? 'Đang lưu…' : 'Lưu'}
               </Button>
             </div>
           </div>

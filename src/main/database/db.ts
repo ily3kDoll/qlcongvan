@@ -175,6 +175,35 @@ function initTable(db: Database.Database) {
       `
   )
 
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_ngay_den
+      ON incoming_documents (ngay_den DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_ngay_van_ban
+      ON incoming_documents (ngay_van_ban);
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_han_xu_ly
+      ON incoming_documents (han_xu_ly);
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_ngay_hoan_thanh
+      ON incoming_documents (ngay_hoan_thanh);
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_partner
+      ON incoming_documents (partner_id);
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_type
+      ON incoming_documents (type_id);
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_department
+      ON incoming_documents (department_id);
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_people
+      ON incoming_documents (people_id);
+    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_ngay_ban_hanh
+      ON outgoing_documents (ngay_ban_hanh DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_ngay_gui
+      ON outgoing_documents (ngay_gui);
+    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_type
+      ON outgoing_documents (type_id);
+    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_department
+      ON outgoing_documents (department_id);
+    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_nguoi_ky
+      ON outgoing_documents (nguoi_ky_id);
+  `)
+
   // db.exec(
   //   `
   //       CREATE TABLE IF NOT EXISTS document_assignments (
