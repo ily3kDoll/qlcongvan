@@ -8,10 +8,10 @@ export function Layout() {
     <SidebarProvider>
       <AppSidebar />
       <main className="w-full overflow-hidden">
-        <div className="flex m-1">
+        <header className="flex min-h-10 w-full items-center border-b-2 px-2">
           <SidebarTrigger />
           <Header />
-        </div>
+        </header>
         <div className="m-2">
           <Outlet />
         </div>

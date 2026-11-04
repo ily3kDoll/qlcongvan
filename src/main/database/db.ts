@@ -175,18 +175,18 @@ function initTable(db: Database.Database) {
       `
   )
 
-  db.exec(
-    `
-        CREATE TABLE IF NOT EXISTS document_assignments (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          incoming_id INTEGER NOT NULL REFERENCES incoming_documents(id) ON DELETE CASCADE,
-          person_id INTEGER NOT NULL REFERENCES people(id),
-          vai_tro VARCHAR(20) NOT NULL DEFAULT 'xu_ly'
-            CHECK (vai_tro IN ('chu_tri', 'xu_ly', 'phoi_hop')),
-          y_kien TEXT,
-          assigned_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          completed_at DATETIME
-        )
-      `
-  )
+  // db.exec(
+  //   `
+  //       CREATE TABLE IF NOT EXISTS document_assignments (
+  //         id INTEGER PRIMARY KEY AUTOINCREMENT,
+  //         incoming_id INTEGER NOT NULL REFERENCES incoming_documents(id) ON DELETE CASCADE,
+  //         person_id INTEGER NOT NULL REFERENCES people(id),
+  //         vai_tro VARCHAR(20) NOT NULL DEFAULT 'xu_ly'
+  //           CHECK (vai_tro IN ('chu_tri', 'xu_ly', 'phoi_hop')),
+  //         y_kien TEXT,
+  //         assigned_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  //         completed_at DATETIME
+  //       )
+  //     `
+  // )
 }

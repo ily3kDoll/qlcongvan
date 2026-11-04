@@ -7,7 +7,6 @@ import { type PeopleFormValues } from '../renderer/src/schemas/people'
 import { type PartnersFormValues } from '../renderer/src/schemas/partners'
 import { type IncomingDocumentsFormValues } from '../renderer/src/schemas/incoming-documents'
 import { type OutgoingDocumentsFormValues } from '../renderer/src/schemas/outgoing-documents'
-import { type DocumentAssignmentsFormValues } from '../renderer/src/schemas/document-assignments'
 import { type RequirementFormValues } from '../renderer/src/schemas/requirement'
 
 export type QueryPagination<T> = {
@@ -78,12 +77,4 @@ export interface IncomingDocumentsData extends IncomingDocumentsFormValues {
 export interface OutgoingDocumentsData extends OutgoingDocumentsFormValues {
   id?: number
   created_at?: string
-}
-
-export interface DocumentAssignmentsData extends DocumentAssignmentsFormValues {
-  id?: number
-  incoming_so_den?: number
-  incoming_nam?: number
-  incoming_trich_yeu?: string
-  person_ho_ten?: string
 }

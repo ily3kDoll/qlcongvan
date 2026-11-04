@@ -40,7 +40,7 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild>
+              <SidebarMenuButton asChild tooltip="Trang chủ">
                 <Link to="/">
                   <Home className="size-4" />
                   <span>Trang chủ</span>
@@ -55,7 +55,7 @@ export function AppSidebar() {
           <SidebarGroupLabel>Văn bản</SidebarGroupLabel>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild>
+              <SidebarMenuButton asChild tooltip="Văn bản đến">
                 <Link to="/incoming-documents">
                   <FileText className="size-4" />
                   <span>Văn bản đến</span>
@@ -63,18 +63,10 @@ export function AppSidebar() {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild>
+              <SidebarMenuButton asChild tooltip="Văn bản đi">
                 <Link to="/outgoing-documents">
                   <Send className="size-4" />
                   <span>Văn bản đi</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-              <SidebarMenuButton asChild>
-                <Link to="/document-assignments">
-                  <GitPullRequest className="size-4" />
-                  <span>Phân công xử lý</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -86,7 +78,7 @@ export function AppSidebar() {
           <SidebarGroupLabel>Cài đặt</SidebarGroupLabel>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild>
+              <SidebarMenuButton asChild tooltip="Đơn vị / phòng ban">
                 <Link to="/departments">
                   <Building2 className="size-4" />
                   <span>Đơn vị / phòng ban</span>
@@ -94,7 +86,7 @@ export function AppSidebar() {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild>
+              <SidebarMenuButton asChild tooltip="Người xử lý / người ký">
                 <Link to="/people">
                   <Users className="size-4" />
                   <span>Người xử lý / người ký</span>
@@ -102,7 +94,7 @@ export function AppSidebar() {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild>
+              <SidebarMenuButton asChild tooltip="Cơ quan gửi / nhận">
                 <Link to="/partners">
                   <Building className="size-4" />
                   <span>Cơ quan gửi / nhận</span>
@@ -110,7 +102,7 @@ export function AppSidebar() {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild>
+              <SidebarMenuButton asChild tooltip="Yêu cầu xử lý">
                 <Link to="/requirements">
                   <CheckSquare className="size-4" />
                   <span>Yêu cầu xử lý</span>
@@ -118,7 +110,7 @@ export function AppSidebar() {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild>
+              <SidebarMenuButton asChild tooltip="Độ mật">
                 <Link to="/confidentiality-levels">
                   <Lock className="size-4" />
                   <span>Độ mật</span>
@@ -126,7 +118,7 @@ export function AppSidebar() {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild>
+              <SidebarMenuButton asChild tooltip="Loại tài liệu">
                 <Link to="/document-types">
                   <Files className="size-4" />
                   <span>Loại tài liệu</span>
@@ -134,7 +126,7 @@ export function AppSidebar() {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild>
+              <SidebarMenuButton asChild tooltip="Mức độ khẩn">
                 <Link to="/urgency-levels">
                   <AlertCircle className="size-4" />
                   <span>Mức độ khẩn</span>
@@ -142,7 +134,7 @@ export function AppSidebar() {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild>
+              <SidebarMenuButton asChild tooltip="Hình thức gửi">
                 <Link to="/delivery-methods">
                   <Share2 className="size-4" />
                   <span>Hình thức gửi</span>

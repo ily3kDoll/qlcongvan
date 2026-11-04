@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { FileText, Plus, Save, X } from 'lucide-react'
+import { Download, FileText, Plus, Save, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -28,6 +28,8 @@ import { useRequirements } from '@/apis/requirement'
 import { useDepartments } from '@/apis/department'
 import { usePeople } from '@/apis/people'
 import { cn } from 'cn'
+import { downloadDocx, type DocxField } from '@/lib/docx-export'
+import { toOptions } from '@/lib/options'
 
 type EditableIncomingDocument = IncomingDocumentsData & { isNew?: boolean }
 type EditableField = keyof Omit<IncomingDocumentsData, 'id' | 'created_at'>
@@ -138,7 +140,7 @@ const isValidDate = (value: string | null | undefined): boolean => {
 }
 
 const isPositiveInteger = (value: unknown): value is number =>
-  Number.isSafeInteger(value) && value > 0
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 
 const getSaveErrorMessage = (error: unknown, isNew: boolean): string => {
   const message = error instanceof Error ? error.message : ''
@@ -156,10 +158,43 @@ const getSaveErrorMessage = (error: unknown, isNew: boolean): string => {
     return 'Một trường tham chiếu không còn hợp lệ. Vui lòng chọn lại dữ liệu.'
   }
 
-  return isNew
-    ? 'Có lỗi xảy ra khi tạo văn bản đến.'
-    : 'Có lỗi xảy ra khi cập nhật văn bản đến.'
+  return isNew ? 'Có lỗi xảy ra khi tạo văn bản đến.' : 'Có lỗi xảy ra khi cập nhật văn bản đến.'
 }
+
+const getOptionLabel = (
+  options: SearchableInputOption[],
+  value: number | null | undefined
+): string => options.find((option) => option.value === value)?.label ?? ''
+
+const getIncomingDocxFields = (
+  document: IncomingDocumentsData,
+  optionLabels: {
+    partner: string
+    type: string
+    urgency: string
+    confidentiality: string
+    requirement: string
+    department: string
+    people: string
+  }
+): DocxField[] => [
+  ['Số đến', document.so_den],
+  ['Ngày đến', document.ngay_den],
+  ['Cơ quan gửi', optionLabels.partner],
+  ['Số, ký hiệu gốc', document.so_ky_hieu_goc],
+  ['Ngày văn bản', document.ngay_van_ban],
+  ['Loại văn bản', optionLabels.type],
+  ['Trích yếu nội dung', document.trich_yeu],
+  ['Độ khẩn', optionLabels.urgency],
+  ['Độ mật', optionLabels.confidentiality],
+  ['Yêu cầu', optionLabels.requirement],
+  ['Ý kiến chỉ đạo', document.y_kien],
+  ['Đơn vị chủ trì', optionLabels.department],
+  ['Người xử lý', optionLabels.people],
+  ['Hạn xử lý', document.han_xu_ly],
+  ['Ngày hoàn thành', document.ngay_hoan_thanh],
+  ['Kết quả/Ghi chú', document.ghi_chu]
+]
 
 export function IncomingDocuments() {
   const partnersQuery = usePartners({ page: 1, limit: 1000 })
@@ -173,6 +208,10 @@ export function IncomingDocuments() {
   const [filters] = useState<SearchFilterItem[]>([])
   const [newDocument, setNewDocument] = useState<EditableIncomingDocument | null>(null)
   const [drafts, setDrafts] = useState<Record<number, Partial<IncomingDocumentsData>>>({})
+  const [activeEditingId, setActiveEditingId] = useState<number | null>(null)
+  const [validationErrors, setValidationErrors] = useState<
+    Record<number, Partial<Record<EditableField, string>>>
+  >({})
   const incomingDocuments = useIncomingDocuments({
     page: pagination.page,
     limit: 1000,
@@ -215,7 +254,9 @@ export function IncomingDocuments() {
       return
     }
 
-    setNewDocument(createEmptyDocument(nextSoDen))
+    const document = createEmptyDocument(nextSoDen)
+    setNewDocument(document)
+    if (typeof document.id === 'number') setActiveEditingId(document.id)
   }
 
   const handleChange = (
@@ -223,6 +264,14 @@ export function IncomingDocuments() {
     field: EditableField,
     value: string | null | number
   ) => {
+    if (typeof id === 'number') {
+      setValidationErrors((current) => {
+        if (!current[id]?.[field]) return current
+        const next = { ...current, [id]: { ...current[id] } }
+        delete next[id][field]
+        return next
+      })
+    }
     const parsedValue = numericFields.includes(field)
       ? value === ''
         ? null
@@ -232,11 +281,13 @@ export function IncomingDocuments() {
       : value
 
     if (id === newDocument?.id) {
+      if (typeof id === 'number') setActiveEditingId(id)
       setNewDocument((document) => (document ? { ...document, [field]: parsedValue } : document))
       return
     }
 
     if (typeof id === 'number') {
+      setActiveEditingId(id)
       setDrafts((current) => ({
         ...current,
         [id]: { ...current[id], [field]: parsedValue }
@@ -245,8 +296,22 @@ export function IncomingDocuments() {
   }
 
   const handleSave = async (row: EditableIncomingDocument) => {
+    const rowId = row.id
+    if (typeof rowId === 'number') {
+      setValidationErrors((current) => {
+        const next = { ...current }
+        delete next[rowId]
+        return next
+      })
+    }
     const document = getDocumentWithDraft(row)
     if (!isPositiveInteger(document.so_den)) {
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: { so_den: 'Số đến phải là số nguyên lớn hơn 0.' }
+        }))
+      }
       toast.error('Số đến phải là số nguyên lớn hơn 0.')
       return
     }
@@ -258,28 +323,50 @@ export function IncomingDocuments() {
         !isPositiveInteger(document[field])
     )
     if (invalidNumericField) {
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: { [invalidNumericField]: 'Giá trị không hợp lệ.' }
+        }))
+      }
       toast.error('Các trường tham chiếu phải là số nguyên lớn hơn 0.')
       return
     }
     if (
       !document.isNew &&
-      documents.some(
-        (item) => item.id !== document.id && item.so_den === document.so_den
-      )
+      documents.some((item) => item.id !== document.id && item.so_den === document.so_den)
     ) {
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: { so_den: 'Số đến đã tồn tại.' }
+        }))
+      }
       toast.error('Số đến đã tồn tại. Vui lòng nhập số khác.')
       return
     }
     if (!document.trich_yeu.trim()) {
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: { trich_yeu: 'Trích yếu không được để trống.' }
+        }))
+      }
       toast.error('Trích yếu không được để trống.')
       return
     }
-    if (
-      !isValidDate(document.ngay_den) ||
-      !isValidDate(document.ngay_van_ban) ||
-      !isValidDate(document.han_xu_ly) ||
-      !isValidDate(document.ngay_hoan_thanh)
-    ) {
+    const invalidDateFields = (
+      ['ngay_den', 'ngay_van_ban', 'han_xu_ly', 'ngay_hoan_thanh'] as const
+    ).filter((field) => !isValidDate(document[field]))
+    if (invalidDateFields.length > 0) {
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: Object.fromEntries(
+            invalidDateFields.map((field) => [field, 'Ngày không hợp lệ.'])
+          )
+        }))
+      }
       toast.error('Các trường ngày phải có định dạng YYYY-MM-DD hợp lệ.')
       return
     }
@@ -289,6 +376,7 @@ export function IncomingDocuments() {
         const { id, isNew, created_at, ...data } = document
         await createMutation.mutateAsync(data)
         setNewDocument(null)
+        setActiveEditingId(null)
         toast.success('Tạo văn bản đến thành công!')
       } else if (document.id) {
         const documentId = document.id
@@ -301,6 +389,7 @@ export function IncomingDocuments() {
           delete next[documentId]
           return next
         })
+        setActiveEditingId(null)
         toast.success('Cập nhật văn bản đến thành công!')
       }
     } catch (error) {
@@ -312,12 +401,58 @@ export function IncomingDocuments() {
   const handleCancel = (id: number | undefined) => {
     if (id === newDocument?.id) {
       setNewDocument(null)
+      setActiveEditingId(null)
+      setValidationErrors((current) => {
+        const next = { ...current }
+        delete next[id ?? 0]
+        return next
+      })
     } else if (typeof id === 'number') {
       setDrafts((current) => {
         const next = { ...current }
         delete next[id]
         return next
       })
+      if (id === activeEditingId) setActiveEditingId(null)
+      if (id === activeEditingId) {
+        setValidationErrors((current) => {
+          const next = { ...current }
+          delete next[id]
+          return next
+        })
+      }
+    }
+  }
+
+  const getDocxFields = (sourceRow: EditableIncomingDocument): DocxField[] => {
+    const document = getDocumentWithDraft(sourceRow)
+    return getIncomingDocxFields(document, {
+      partner: getOptionLabel(options.partners, document.partner_id),
+      type: getOptionLabel(options.documentTypes, document.type_id),
+      urgency: getOptionLabel(options.urgencyLevels, document.urgency_id),
+      confidentiality: getOptionLabel(options.confidentialityLevels, document.confidentiality_id),
+      requirement: getOptionLabel(options.requirements, document.requirement_id),
+      department: getOptionLabel(options.departments, document.department_id),
+      people: getOptionLabel(options.peoples, document.people_id)
+    })
+  }
+
+  const handleDownloadWord = async (row: EditableIncomingDocument) => {
+    if (row.isNew) {
+      toast.error('Vui lòng lưu văn bản trước khi tải Word.')
+      return
+    }
+    try {
+      await downloadDocx(
+        'PHIẾU VĂN BẢN ĐẾN',
+        'Thông tin tiếp nhận và xử lý',
+        getDocxFields(row),
+        `van-ban-den-${row.so_den}.docx`
+      )
+      toast.success('Đã tải xuống văn bản Word.')
+    } catch (error) {
+      console.error('Lỗi tạo văn bản Word:', error)
+      toast.error('Không thể tạo văn bản Word để tải xuống.')
     }
   }
 
@@ -380,14 +515,6 @@ export function IncomingDocuments() {
     }
   }, [documents, drafts])
 
-  const toOptions = <T extends { id?: number }>(
-    items: T[],
-    getLabel: (item: T) => string
-  ): SearchableInputOption[] =>
-    items.flatMap((item) =>
-      typeof item.id === 'number' ? [{ label: getLabel(item), value: item.id }] : []
-    )
-
   const options = {
     partners: toOptions(partnersQuery.data?.data ?? [], (item) => item.ten),
     documentTypes: toOptions(documentTypesQuery.data?.data ?? [], (item) => item.ten_loai),
@@ -400,9 +527,19 @@ export function IncomingDocuments() {
     departments: toOptions(departmentsQuery.data?.data ?? [], (item) => item.ten_don_vi),
     peoples: toOptions(peopleQuery.data?.data ?? [], (item) => item.ho_ten)
   }
+  const activeEditingRow =
+    activeEditingId === newDocument?.id
+      ? newDocument
+      : activeEditingId
+        ? (documents.find((document) => document.id === activeEditingId) ?? null)
+        : null
+  const fieldErrorClass = (rowId: number | undefined, field: EditableField) =>
+    rowId !== undefined && validationErrors[rowId]?.[field]
+      ? 'border-destructive ring-1 ring-destructive/20'
+      : ''
 
   return (
-    <div className="w-full space-y-4">
+    <div className="w-full space-y-4 pb-20">
       {/* Header */}
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-2">
@@ -420,6 +557,31 @@ export function IncomingDocuments() {
         Vào sổ: gõ cơ quan gửi, số ký hiệu, trích yếu là số đến và ngày đến tự điền. Giao xử lý:
         chọn đơn vị / người; hạn trống thì tự tính theo số văn bản đi phúc đáp.
       </p>
+      <div className="flex items-center gap-3 flex-wrap text-xs">
+        <span>
+          Tổng: <strong className="text-blue-600">{stats.total}</strong> văn bản
+        </span>
+        <span>·</span>
+        <span className="text-slate-600">
+          Chưa giao: <strong className="text-slate-700">{stats.chuaXuLy}</strong>
+        </span>
+        <span>·</span>
+        <span className="text-blue-600">
+          Đang xử lý: <strong>{stats.dangXuLy}</strong>
+        </span>
+        <span>·</span>
+        <span className="text-amber-600">
+          Sắp tới hạn: <strong>{stats.sapToiHan}</strong>
+        </span>
+        <span>·</span>
+        <span className="text-red-600">
+          Quá hạn: <strong>{stats.quaHan}</strong>
+        </span>
+        <span>·</span>
+        <span className="text-emerald-600">
+          Đã xong: <strong>{stats.daXong}</strong>
+        </span>
+      </div>
 
       <Table>
         <TableHeader>
@@ -443,7 +605,7 @@ export function IncomingDocuments() {
               VĂN BẢN ĐẾN
             </TableHead>
             <TableHead
-              colSpan={7}
+              colSpan={8}
               className="text-center font-semibold text-[#B95E19] bg-[#FBC49F]"
             >
               Giao và xử lý
@@ -485,52 +647,26 @@ export function IncomingDocuments() {
             <TableHead className="min-w-25 text-center font-medium text-[#D18B3E] bg-[#FDE9DF]">
               Kết quả/ghi chú
             </TableHead>
+            <TableHead className="w-36 text-center font-medium">Thao tác</TableHead>
           </TableRow>
         </TableHeader>
 
         <TableBody>
-          {/* Dòng tổng – luôn có */}
-          <TableRow className="bg-slate-100/70 font-medium text-sm h-4">
-            <TableCell colSpan={3} className="border-r text-slate-700 py-2">
-              <div className="flex items-center gap-3 flex-wrap text-xs">
-                <span>
-                  Tổng: <strong className="text-blue-600">{stats.total}</strong> văn bản
-                </span>
-                <span>·</span>
-                <span className="text-slate-600">
-                  Chưa giao: <strong className="text-slate-700">{stats.chuaXuLy}</strong>
-                </span>
-                <span>·</span>
-                <span className="text-blue-600">
-                  Đang xử lý: <strong>{stats.dangXuLy}</strong>
-                </span>
-                <span>·</span>
-                <span className="text-amber-600">
-                  Sắp tới hạn: <strong>{stats.sapToiHan}</strong>
-                </span>
-                <span>·</span>
-                <span className="text-red-600">
-                  Quá hạn: <strong>{stats.quaHan}</strong>
-                </span>
-                <span>·</span>
-                <span className="text-emerald-600">
-                  Đã xong: <strong>{stats.daXong}</strong>
-                </span>
-              </div>
-            </TableCell>
-            <TableCell colSpan={15} />
-          </TableRow>
-
           {/* Chỉ render các hàng dữ liệu khi có (kể cả hàng đang nhập) */}
           {documents.map((sourceRow) => {
             const row = getDocumentWithDraft(sourceRow)
             const status = getDocumentStatus(row)
+            const isActiveEditingRow = row.id === activeEditingId
             return (
               <TableRow
                 key={row.id}
                 className={cn(
                   'h-4',
-                  row.isNew ? 'bg-amber-50/40 hover:bg-amber-50/60' : 'hover:bg-slate-50/50'
+                  isActiveEditingRow
+                    ? 'bg-blue-50/70 hover:bg-blue-50'
+                    : row.isNew
+                      ? 'bg-amber-50/40 hover:bg-amber-50/60'
+                      : 'hover:bg-slate-50/50'
                 )}
               >
                 {/* TIẾP NHẬN */}
@@ -543,6 +679,7 @@ export function IncomingDocuments() {
                     min={1}
                     step={1}
                     placeholder="Số đến"
+                    className={fieldErrorClass(row.id, 'so_den')}
                   />
                 </TableCell>
 
@@ -551,7 +688,7 @@ export function IncomingDocuments() {
                     type="date"
                     value={row.ngay_den ?? ''}
                     onChange={(e) => handleChange(row.id, 'ngay_den', e.target.value)}
-                    className="w-27"
+                    className={cn('w-27', fieldErrorClass(row.id, 'ngay_den'))}
                   />
                 </TableCell>
 
@@ -573,7 +710,10 @@ export function IncomingDocuments() {
                     value={row.partner_id ?? null}
                     onValueChange={(value) => handleChange(row.id, 'partner_id', value)}
                     loading={createMutation.isPending}
-                    error={createMutation.isError}
+                    error={
+                      createMutation.isError ||
+                      Boolean(row.id !== undefined && validationErrors[row.id]?.partner_id)
+                    }
                   />
                 </TableCell>
 
@@ -581,7 +721,7 @@ export function IncomingDocuments() {
                   <Input
                     value={row.so_ky_hieu_goc ?? ''}
                     onChange={(e) => handleChange(row.id, 'so_ky_hieu_goc', e.target.value)}
-                    className="h-8"
+                    className={cn('h-8', fieldErrorClass(row.id, 'so_ky_hieu_goc'))}
                     placeholder="Số, ký hiệu"
                   />
                 </TableCell>
@@ -591,7 +731,7 @@ export function IncomingDocuments() {
                     type="date"
                     value={row.ngay_van_ban ?? ''}
                     onChange={(e) => handleChange(row.id, 'ngay_van_ban', e.target.value)}
-                    className="w-27"
+                    className={cn('w-27', fieldErrorClass(row.id, 'ngay_van_ban'))}
                   />
                 </TableCell>
 
@@ -602,7 +742,10 @@ export function IncomingDocuments() {
                     value={row.type_id ?? null}
                     onValueChange={(value) => handleChange(row.id, 'type_id', value)}
                     loading={createMutation.isPending}
-                    error={createMutation.isError}
+                    error={
+                      createMutation.isError ||
+                      Boolean(row.id !== undefined && validationErrors[row.id]?.type_id)
+                    }
                   />
                 </TableCell>
 
@@ -610,7 +753,7 @@ export function IncomingDocuments() {
                   <Input
                     value={row.trich_yeu ?? ''}
                     onChange={(e) => handleChange(row.id, 'trich_yeu', e.target.value)}
-                    className="h-8"
+                    className={cn('h-8', fieldErrorClass(row.id, 'trich_yeu'))}
                     placeholder="Trích yếu nội dung"
                   />
                 </TableCell>
@@ -622,7 +765,10 @@ export function IncomingDocuments() {
                     value={row.urgency_id ?? null}
                     onValueChange={(value) => handleChange(row.id, 'urgency_id', value)}
                     loading={createMutation.isPending}
-                    error={createMutation.isError}
+                    error={
+                      createMutation.isError ||
+                      Boolean(row.id !== undefined && validationErrors[row.id]?.urgency_id)
+                    }
                   />
                 </TableCell>
 
@@ -633,7 +779,12 @@ export function IncomingDocuments() {
                     value={row.confidentiality_id ?? null}
                     onValueChange={(value) => handleChange(row.id, 'confidentiality_id', value)}
                     loading={createMutation.isPending}
-                    error={createMutation.isError}
+                    error={
+                      createMutation.isError ||
+                      Boolean(
+                        row.id !== undefined && validationErrors[row.id]?.confidentiality_id
+                      )
+                    }
                   />
                 </TableCell>
 
@@ -645,7 +796,10 @@ export function IncomingDocuments() {
                     value={row.requirement_id ?? null}
                     onValueChange={(value) => handleChange(row.id, 'requirement_id', value)}
                     loading={createMutation.isPending}
-                    error={createMutation.isError}
+                    error={
+                      createMutation.isError ||
+                      Boolean(row.id !== undefined && validationErrors[row.id]?.requirement_id)
+                    }
                   />
                 </TableCell>
 
@@ -665,7 +819,10 @@ export function IncomingDocuments() {
                     value={row.department_id ?? null}
                     onValueChange={(value) => handleChange(row.id, 'department_id', value)}
                     loading={createMutation.isPending}
-                    error={createMutation.isError}
+                    error={
+                      createMutation.isError ||
+                      Boolean(row.id !== undefined && validationErrors[row.id]?.department_id)
+                    }
                   />
                 </TableCell>
 
@@ -676,7 +833,10 @@ export function IncomingDocuments() {
                     value={row.people_id ?? null}
                     onValueChange={(value) => handleChange(row.id, 'people_id', value)}
                     loading={createMutation.isPending}
-                    error={createMutation.isError}
+                    error={
+                      createMutation.isError ||
+                      Boolean(row.id !== undefined && validationErrors[row.id]?.people_id)
+                    }
                   />
                 </TableCell>
 
@@ -685,7 +845,7 @@ export function IncomingDocuments() {
                     type="date"
                     value={row.han_xu_ly ?? ''}
                     onChange={(e) => handleChange(row.id, 'han_xu_ly', e.target.value)}
-                    className="w-27"
+                    className={cn('w-27', fieldErrorClass(row.id, 'han_xu_ly'))}
                   />
                 </TableCell>
 
@@ -694,7 +854,7 @@ export function IncomingDocuments() {
                     type="date"
                     value={row.ngay_hoan_thanh ?? ''}
                     onChange={(e) => handleChange(row.id, 'ngay_hoan_thanh', e.target.value)}
-                    className="w-27"
+                    className={cn('w-27', fieldErrorClass(row.id, 'ngay_hoan_thanh'))}
                   />
                 </TableCell>
                 <TableCell className="text-center">
@@ -705,28 +865,66 @@ export function IncomingDocuments() {
                 </TableCell>
 
                 <TableCell className="text-center">
-                  {row.isNew || drafts[row.id ?? 0] ? (
-                    <div className="flex items-center justify-center gap-1">
-                      <Button size="sm" className="px-2 gap-1" onClick={() => handleSave(row)}>
-                        <Save className="h-3.5 w-3.5" />
-                        Lưu
-                      </Button>
+                  <div className="flex items-center justify-center gap-1 flex-wrap">
+                    {!row.isNew && (
                       <Button
                         size="sm"
-                        variant="ghost"
-                        className="px-2"
-                        onClick={() => handleCancel(row.id)}
+                        variant="outline"
+                        className="px-2 gap-1"
+                        onClick={() => void handleDownloadWord(row)}
+                        title="Tải xuống Word"
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <Download className="h-3.5 w-3.5" />
+                        Tải xuống
                       </Button>
-                    </div>
-                  ) : null}
+                    )}
+                    {row.isNew || drafts[row.id ?? 0] ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="px-2"
+                          onClick={() => handleCancel(row.id)}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    ) : null}
+                  </div>
                 </TableCell>
               </TableRow>
             )
           })}
         </TableBody>
       </Table>
+      {activeEditingRow && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-white/95 px-4 py-3 shadow-[0_-4px_12px_rgba(15,23,42,0.12)] backdrop-blur">
+          <div className="mx-auto flex max-w-screen-2xl items-center justify-between gap-3">
+            <div className="min-w-0 text-sm">
+              <span className="font-medium text-slate-700">Đang chỉnh sửa công văn đến</span>
+              <span className="ml-2 text-muted-foreground">Số đến: {activeEditingRow.so_den}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                variant="ghost"
+                onClick={() => handleCancel(activeEditingRow.id)}
+                disabled={createMutation.isPending || updateMutation.isPending}
+              >
+                <X className="h-4 w-4" />
+                Hủy
+              </Button>
+              <Button
+                onClick={() => void handleSave(activeEditingRow)}
+                disabled={createMutation.isPending || updateMutation.isPending}
+                className="gap-2"
+              >
+                <Save className="h-4 w-4" />
+                {createMutation.isPending || updateMutation.isPending ? 'Đang lưu...' : 'Lưu'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

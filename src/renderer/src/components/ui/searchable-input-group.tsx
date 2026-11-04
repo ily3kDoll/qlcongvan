@@ -54,6 +54,7 @@ export function SearchableInputGroup({
           aria-autocomplete="list"
           aria-expanded={isOpen}
           aria-controls={`${id}-options`}
+          aria-invalid={error}
           autoComplete="off"
           value={search}
           placeholder={placeholder}

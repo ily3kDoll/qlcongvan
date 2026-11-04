@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { FileText, Plus, Save, X } from 'lucide-react'
+import { Download, FileText, Plus, Save, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -27,6 +27,8 @@ import { useDeliveryMethods } from '@/apis/delivery-methods'
 import { useDepartments } from '@/apis/department'
 import { usePeople } from '@/apis/people'
 import { cn } from 'cn'
+import { downloadDocx, type DocxField } from '@/lib/docx-export'
+import { toOptions } from '@/lib/options'
 
 type EditableOutgoingDocument = OutgoingDocumentsData & { isNew?: boolean }
 type EditableField = keyof Omit<OutgoingDocumentsData, 'id' | 'created_at'>
@@ -92,6 +94,40 @@ const createEmptyDocument = (soDi: number): EditableOutgoingDocument => ({
   ghi_chu: ''
 })
 
+const getOptionLabel = (
+  options: SearchableInputOption[],
+  value: number | null | undefined
+): string => options.find((option) => option.value === value)?.label ?? ''
+
+const getOutgoingDocxFields = (
+  document: OutgoingDocumentsData,
+  optionLabels: {
+    type: string
+    department: string
+    signer: string
+    urgency: string
+    confidentiality: string
+    delivery: string
+  }
+): DocxField[] => [
+  ['Số đi', document.so_di],
+  ['Số, ký hiệu', document.so_ky_hieu],
+  ['Ngày ban hành', document.ngay_ban_hanh],
+  ['Loại văn bản', optionLabels.type],
+  ['Trích yếu nội dung', document.trich_yeu],
+  ['Đơn vị soạn thảo', optionLabels.department],
+  ['Người ký', optionLabels.signer],
+  ['Kính gửi', document.kinh_gui],
+  ['Nơi nhận', document.noi_nhan],
+  ['Độ khẩn', optionLabels.urgency],
+  ['Độ mật', optionLabels.confidentiality],
+  ['Phương thức gửi', optionLabels.delivery],
+  ['Ngày gửi', document.ngay_gui],
+  ['Số bản', document.so_ban],
+  ['File đính kèm', document.link_file],
+  ['Ghi chú', document.ghi_chu]
+]
+
 export function OutgoingDocuments() {
   const documentTypesQuery = useDocumentTypes({ page: 1, limit: 1000 })
   const urgencyLevelsQuery = useUrgencyLevels({ page: 1, limit: 1000 })
@@ -103,6 +139,10 @@ export function OutgoingDocuments() {
   const [filters] = useState<SearchFilterItem[]>([])
   const [newDocument, setNewDocument] = useState<EditableOutgoingDocument | null>(null)
   const [drafts, setDrafts] = useState<Record<number, Partial<OutgoingDocumentsData>>>({})
+  const [activeEditingId, setActiveEditingId] = useState<number | null>(null)
+  const [validationErrors, setValidationErrors] = useState<
+    Record<number, Partial<Record<EditableField, string>>>
+  >({})
   const outgoingDocuments = useOutgoingDocuments({
     page: pagination.page,
     limit: 1000,
@@ -140,6 +180,14 @@ export function OutgoingDocuments() {
     field: EditableField,
     value: string | null | number
   ) => {
+    if (typeof id === 'number') {
+      setValidationErrors((current) => {
+        if (!current[id]?.[field]) return current
+        const next = { ...current, [id]: { ...current[id] } }
+        delete next[id][field]
+        return next
+      })
+    }
     const parsedValue = numericFields.includes(field)
       ? value === ''
         ? null
@@ -148,15 +196,25 @@ export function OutgoingDocuments() {
           : Number(value)
       : value
     if (id === newDocument?.id) {
+      if (typeof id === 'number') setActiveEditingId(id)
       setNewDocument((document) => (document ? { ...document, [field]: parsedValue } : document))
       return
     }
     if (typeof id === 'number') {
+      setActiveEditingId(id)
       setDrafts((current) => ({ ...current, [id]: { ...current[id], [field]: parsedValue } }))
     }
   }
 
   const handleSave = async (sourceRow: EditableOutgoingDocument) => {
+    const rowId = sourceRow.id
+    if (typeof rowId === 'number') {
+      setValidationErrors((current) => {
+        const next = { ...current }
+        delete next[rowId]
+        return next
+      })
+    }
     const sourceDocument = getDocumentWithDraft(sourceRow)
     const document = {
       ...sourceDocument,
@@ -165,27 +223,63 @@ export function OutgoingDocuments() {
     }
 
     if (!Number.isInteger(document.so_di) || document.so_di <= 0) {
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: { so_di: 'Số đi phải là số nguyên lớn hơn 0.' }
+        }))
+      }
       toast.error('Số đi phải là số nguyên lớn hơn 0.')
       return
     }
 
     if (!document.so_ky_hieu) {
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: { so_ky_hieu: 'Số, ký hiệu không được để trống.' }
+        }))
+      }
       toast.error('Số, ký hiệu không được để trống.')
       return
     }
     if (document.so_ky_hieu.length > 100) {
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: { so_ky_hieu: 'Số, ký hiệu tối đa 100 ký tự.' }
+        }))
+      }
       toast.error('Số, ký hiệu tối đa 100 ký tự.')
       return
     }
     if (!document.ngay_ban_hanh) {
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: { ngay_ban_hanh: 'Ngày ban hành không được để trống.' }
+        }))
+      }
       toast.error('Ngày ban hành không được để trống.')
       return
     }
     if (!Number.isInteger(document.type_id) || document.type_id <= 0) {
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: { type_id: 'Vui lòng chọn loại văn bản.' }
+        }))
+      }
       toast.error('Vui lòng chọn loại văn bản.')
       return
     }
     if (!document.trich_yeu) {
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: { trich_yeu: 'Trích yếu không được để trống.' }
+        }))
+      }
       toast.error('Trích yếu không được để trống.')
       return
     }
@@ -194,6 +288,12 @@ export function OutgoingDocuments() {
       document.so_ban !== undefined &&
       (!Number.isInteger(document.so_ban) || document.so_ban <= 0)
     ) {
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: { so_ban: 'Số bản phải là số nguyên lớn hơn 0.' }
+        }))
+      }
       toast.error('Số bản phải là số nguyên lớn hơn 0.')
       return
     }
@@ -214,6 +314,14 @@ export function OutgoingDocuments() {
       toast.error(
         duplicatedNumber ? `Số đi ${document.so_di} đã tồn tại.` : 'Số, ký hiệu đã tồn tại.'
       )
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({
+          ...current,
+          [rowId]: {
+            [duplicatedNumber ? 'so_di' : 'so_ky_hieu']: 'Giá trị đã tồn tại.'
+          }
+        }))
+      }
       return
     }
 
@@ -222,6 +330,7 @@ export function OutgoingDocuments() {
         const { id, isNew, created_at, ...data } = document
         await createMutation.mutateAsync(data)
         setNewDocument(null)
+        setActiveEditingId(null)
         toast.success('Tạo văn bản đi thành công!')
       } else if (document.id) {
         const documentId = document.id
@@ -231,6 +340,7 @@ export function OutgoingDocuments() {
           delete next[documentId]
           return next
         })
+        setActiveEditingId(null)
         toast.success('Cập nhật văn bản đi thành công!')
       }
     } catch (error) {
@@ -240,13 +350,59 @@ export function OutgoingDocuments() {
   }
 
   const handleCancel = (id: number | undefined) => {
-    if (id === newDocument?.id) setNewDocument(null)
-    else if (typeof id === 'number') {
+    if (id === newDocument?.id) {
+      setNewDocument(null)
+      setActiveEditingId(null)
+      setValidationErrors((current) => {
+        const next = { ...current }
+        delete next[id ?? 0]
+        return next
+      })
+    } else if (typeof id === 'number') {
       setDrafts((current) => {
         const next = { ...current }
         delete next[id]
         return next
       })
+      if (id === activeEditingId) {
+        setActiveEditingId(null)
+        setValidationErrors((current) => {
+          const next = { ...current }
+          delete next[id]
+          return next
+        })
+      }
+    }
+  }
+
+  const getDocxFields = (sourceRow: EditableOutgoingDocument): DocxField[] => {
+    const document = getDocumentWithDraft(sourceRow)
+    return getOutgoingDocxFields(document, {
+      type: getOptionLabel(options.documentTypes, document.type_id),
+      department: getOptionLabel(options.departments, document.department_id),
+      signer: getOptionLabel(options.people, document.nguoi_ky_id),
+      urgency: getOptionLabel(options.urgencyLevels, document.urgency_id),
+      confidentiality: getOptionLabel(options.confidentialityLevels, document.confidentiality_id),
+      delivery: getOptionLabel(options.deliveryMethods, document.delivery_id)
+    })
+  }
+
+  const handleDownloadWord = async (row: EditableOutgoingDocument) => {
+    if (row.isNew) {
+      toast.error('Vui lòng lưu văn bản trước khi tải Word.')
+      return
+    }
+    try {
+      await downloadDocx(
+        'PHIẾU VĂN BẢN ĐI',
+        'Thông tin phát hành',
+        getDocxFields(row),
+        `van-ban-di-${row.so_di}.docx`
+      )
+      toast.success('Đã tải xuống văn bản Word.')
+    } catch (error) {
+      console.error('Lỗi tạo văn bản Word:', error)
+      toast.error('Không thể tạo văn bản Word để tải xuống.')
     }
   }
 
@@ -261,14 +417,6 @@ export function OutgoingDocuments() {
     return result
   }, [documents, drafts])
 
-  const toOptions = <T extends { id?: number }>(
-    items: T[],
-    getLabel: (item: T) => string
-  ): SearchableInputOption[] =>
-    items.flatMap((item) =>
-      typeof item.id === 'number' ? [{ label: getLabel(item), value: item.id }] : []
-    )
-
   const options = {
     documentTypes: toOptions(documentTypesQuery.data?.data ?? [], (item) => item.ten_loai),
     urgencyLevels: toOptions(urgencyLevelsQuery.data?.data ?? [], (item) => item.do_khan),
@@ -280,40 +428,56 @@ export function OutgoingDocuments() {
     departments: toOptions(departmentsQuery.data?.data ?? [], (item) => item.ten_don_vi),
     people: toOptions(peopleQuery.data?.data ?? [], (item) => item.ho_ten)
   }
+  const activeEditingRow =
+    activeEditingId === newDocument?.id
+      ? newDocument
+      : activeEditingId
+        ? (documents.find((document) => document.id === activeEditingId) ?? null)
+        : null
+  const fieldErrorClass = (rowId: number | undefined, field: EditableField) =>
+    rowId !== undefined && validationErrors[rowId]?.[field]
+      ? 'border-destructive ring-1 ring-destructive/20'
+      : ''
 
-  const renderSearchableInput = (
-    row: EditableOutgoingDocument,
-    field: EditableField,
-    fieldOptions: SearchableInputOption[]
-  ) => (
-    <SearchableInputGroup
-      id={field}
-      options={fieldOptions}
-      value={(row[field] as number | null | undefined) ?? null}
-      onValueChange={(value) => handleChange(row.id, field, value)}
-      loading={createMutation.isPending || updateMutation.isPending}
-      error={createMutation.isError || updateMutation.isError}
-    />
-  )
+  const handleTaoCongVan = () => {
+    if (newDocument) {
+      toast.error('Vui lòng lưu hoặc hủy văn bản đang tạo trước.')
+      return
+    }
+
+    const document = createEmptyDocument(nextSoDi)
+    setNewDocument(document)
+    if (typeof document.id === 'number') setActiveEditingId(document.id)
+  }
 
   return (
-    <div className="w-full space-y-4">
+    <div className="w-full space-y-4 pb-20">
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-2">
           <FileText className="h-6 w-6 text-blue-600" />
           <h1 className="text-xl font-bold text-blue-700 uppercase tracking-wide">CÔNG VĂN ĐI</h1>
         </div>
-        <Button
-          onClick={() =>
-            newDocument
-              ? toast.error('Vui lòng lưu hoặc hủy văn bản đang tạo trước.')
-              : setNewDocument(createEmptyDocument(nextSoDi))
-          }
-          className="gap-2"
-        >
+        <Button onClick={handleTaoCongVan} className="gap-2">
           <Plus className="h-4 w-4" />
           Tạo công văn đi
         </Button>
+      </div>
+      <div className="flex items-center gap-3 flex-wrap text-xs">
+        <span>
+          Tổng: <strong className="text-blue-600">{stats.total}</strong> văn bản
+        </span>
+        <span>·</span>
+        <span className="text-slate-600">
+          Chưa cấp số: <strong>{stats.chuaCapSo}</strong>
+        </span>
+        <span>·</span>
+        <span className="text-amber-600">
+          Chưa gửi: <strong>{stats.chuaGui}</strong>
+        </span>
+        <span>·</span>
+        <span className="text-emerald-600">
+          Đã gửi: <strong>{stats.daGui}</strong>
+        </span>
       </div>
 
       <Table>
@@ -380,37 +544,22 @@ export function OutgoingDocuments() {
         </TableHeader>
 
         <TableBody>
-          <TableRow className="bg-slate-100/70 font-medium text-sm h-4">
-            <TableCell colSpan={3} className="border-r text-slate-700 py-2">
-              <div className="flex items-center gap-3 flex-wrap text-xs">
-                <span>
-                  Tổng: <strong className="text-blue-600">{stats.total}</strong> văn bản
-                </span>
-                <span>·</span>
-                <span className="text-slate-600">
-                  Chưa cấp số: <strong>{stats.chuaCapSo}</strong>
-                </span>
-                <span>·</span>
-                <span className="text-amber-600">
-                  Chưa gửi: <strong>{stats.chuaGui}</strong>
-                </span>
-                <span>·</span>
-                <span className="text-emerald-600">
-                  Đã gửi: <strong>{stats.daGui}</strong>
-                </span>
-              </div>
-            </TableCell>
-            <TableCell colSpan={15} />
-          </TableRow>
-
           {documents.map((sourceRow) => {
             const row = getDocumentWithDraft(sourceRow)
             const status = getDocumentStatus(row)
             const pending = row.isNew || Boolean(row.id && drafts[row.id])
+            const isActiveEditingRow = row.id === activeEditingId
             return (
               <TableRow
                 key={row.id}
-                className={cn('h-4', row.isNew ? 'bg-amber-50/40' : 'hover:bg-slate-50/50')}
+                className={cn(
+                  'h-4',
+                  isActiveEditingRow
+                    ? 'bg-blue-50/70 hover:bg-blue-50'
+                    : row.isNew
+                      ? 'bg-amber-50/40'
+                      : 'hover:bg-slate-50/50'
+                )}
               >
                 <TableCell>
                   <Input
@@ -418,6 +567,7 @@ export function OutgoingDocuments() {
                     min={1}
                     value={row.so_di ?? 0}
                     onChange={(e) => handleChange(row.id, 'so_di', e.target.value)}
+                    className={fieldErrorClass(row.id, 'so_di')}
                   />
                 </TableCell>
                 <TableCell>
@@ -426,6 +576,7 @@ export function OutgoingDocuments() {
                     maxLength={100}
                     onChange={(e) => handleChange(row.id, 'so_ky_hieu', e.target.value)}
                     placeholder="Số, ký hiệu"
+                    className={fieldErrorClass(row.id, 'so_ky_hieu')}
                   />
                 </TableCell>
                 <TableCell className="border-r">
@@ -441,7 +592,7 @@ export function OutgoingDocuments() {
                     type="date"
                     value={row.ngay_ban_hanh ?? ''}
                     onChange={(e) => handleChange(row.id, 'ngay_ban_hanh', e.target.value)}
-                    className="w-27"
+                    className={cn('w-27', fieldErrorClass(row.id, 'ngay_ban_hanh'))}
                   />
                 </TableCell>
                 <TableCell>
@@ -451,7 +602,11 @@ export function OutgoingDocuments() {
                     value={row.type_id}
                     onValueChange={(value) => handleChange(row.id, 'type_id', value)}
                     loading={createMutation.isPending || updateMutation.isPending}
-                    error={createMutation.isError || updateMutation.isError}
+                    error={
+                      createMutation.isError ||
+                      updateMutation.isError ||
+                      Boolean(row.id !== undefined && validationErrors[row.id]?.type_id)
+                    }
                   />
                 </TableCell>
                 <TableCell>
@@ -459,12 +614,37 @@ export function OutgoingDocuments() {
                     value={row.trich_yeu ?? ''}
                     onChange={(e) => handleChange(row.id, 'trich_yeu', e.target.value)}
                     placeholder="Trích yếu nội dung"
+                    className={fieldErrorClass(row.id, 'trich_yeu')}
                   />
                 </TableCell>
                 <TableCell>
-                  {renderSearchableInput(row, 'department_id', options.departments)}
+                  <SearchableInputGroup
+                    id={'department_id'}
+                    options={options.departments}
+                    value={row.department_id ?? 0}
+                    onValueChange={(value) => handleChange(row.id, 'department_id', value)}
+                    loading={createMutation.isPending || updateMutation.isPending}
+                    error={
+                      createMutation.isError ||
+                      updateMutation.isError ||
+                      Boolean(row.id !== undefined && validationErrors[row.id]?.department_id)
+                    }
+                  />
                 </TableCell>
-                <TableCell>{renderSearchableInput(row, 'nguoi_ky_id', options.people)}</TableCell>
+                <TableCell>
+                  <SearchableInputGroup
+                    id={'nguoi_ky_id'}
+                    options={options.people}
+                    value={row.nguoi_ky_id ?? 0}
+                    onValueChange={(value) => handleChange(row.id, 'nguoi_ky_id', value)}
+                    loading={createMutation.isPending || updateMutation.isPending}
+                    error={
+                      createMutation.isError ||
+                      updateMutation.isError ||
+                      Boolean(row.id !== undefined && validationErrors[row.id]?.nguoi_ky_id)
+                    }
+                  />
+                </TableCell>
                 <TableCell>
                   <Input
                     value={row.kinh_gui ?? ''}
@@ -478,13 +658,46 @@ export function OutgoingDocuments() {
                   />
                 </TableCell>
                 <TableCell>
-                  {renderSearchableInput(row, 'urgency_id', options.urgencyLevels)}
+                  <SearchableInputGroup
+                    id={'urgency_id'}
+                    options={options.urgencyLevels}
+                    value={row.urgency_id ?? 0}
+                    onValueChange={(value) => handleChange(row.id, 'urgency_id', value)}
+                    loading={createMutation.isPending || updateMutation.isPending}
+                    error={
+                      createMutation.isError ||
+                      updateMutation.isError ||
+                      Boolean(row.id !== undefined && validationErrors[row.id]?.urgency_id)
+                    }
+                  />
                 </TableCell>
                 <TableCell>
-                  {renderSearchableInput(row, 'confidentiality_id', options.confidentialityLevels)}
+                  <SearchableInputGroup
+                    id={'confidentiality_id'}
+                    options={options.confidentialityLevels}
+                    value={row.confidentiality_id ?? 0}
+                    onValueChange={(value) => handleChange(row.id, 'confidentiality_id', value)}
+                    loading={createMutation.isPending || updateMutation.isPending}
+                    error={
+                      createMutation.isError ||
+                      updateMutation.isError ||
+                      Boolean(row.id !== undefined && validationErrors[row.id]?.confidentiality_id)
+                    }
+                  />
                 </TableCell>
                 <TableCell>
-                  {renderSearchableInput(row, 'delivery_id', options.deliveryMethods)}
+                  <SearchableInputGroup
+                    id={'delivery_id'}
+                    options={options.deliveryMethods}
+                    value={row.delivery_id ?? 0}
+                    onValueChange={(value) => handleChange(row.id, 'delivery_id', value)}
+                    loading={createMutation.isPending || updateMutation.isPending}
+                    error={
+                      createMutation.isError ||
+                      updateMutation.isError ||
+                      Boolean(row.id !== undefined && validationErrors[row.id]?.delivery_id)
+                    }
+                  />
                 </TableCell>
                 <TableCell>
                   <Input
@@ -499,6 +712,7 @@ export function OutgoingDocuments() {
                     type="number"
                     value={row.so_ban ?? ''}
                     onChange={(e) => handleChange(row.id, 'so_ban', e.target.value)}
+                    className={fieldErrorClass(row.id, 'so_ban')}
                   />
                 </TableCell>
                 <TableCell>
@@ -514,28 +728,66 @@ export function OutgoingDocuments() {
                   />
                 </TableCell>
                 <TableCell className="text-center">
-                  {pending && (
-                    <div className="flex items-center justify-center gap-1">
-                      <Button size="sm" className="px-2 gap-1" onClick={() => handleSave(row)}>
-                        <Save className="h-3.5 w-3.5" />
-                        Lưu
-                      </Button>
+                  <div className="flex items-center justify-center gap-1 flex-wrap">
+                    {!row.isNew && (
                       <Button
                         size="sm"
-                        variant="ghost"
-                        className="px-2"
-                        onClick={() => handleCancel(row.id)}
+                        variant="outline"
+                        className="px-2 gap-1"
+                        onClick={() => void handleDownloadWord(row)}
+                        title="Tải xuống Word"
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <Download className="h-3.5 w-3.5" />
+                        Tải xuống
                       </Button>
-                    </div>
-                  )}
+                    )}
+                    {pending && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="px-2"
+                          onClick={() => handleCancel(row.id)}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             )
           })}
         </TableBody>
       </Table>
+      {activeEditingRow && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-white/95 px-4 py-3 shadow-[0_-4px_12px_rgba(15,23,42,0.12)] backdrop-blur">
+          <div className="mx-auto flex max-w-screen-2xl items-center justify-between gap-3">
+            <div className="min-w-0 text-sm">
+              <span className="font-medium text-slate-700">Đang chỉnh sửa công văn đi</span>
+              <span className="ml-2 text-muted-foreground">Số đi: {activeEditingRow.so_di}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                variant="ghost"
+                onClick={() => handleCancel(activeEditingRow.id)}
+                disabled={createMutation.isPending || updateMutation.isPending}
+              >
+                <X className="h-4 w-4" />
+                Hủy
+              </Button>
+              <Button
+                onClick={() => void handleSave(activeEditingRow)}
+                disabled={createMutation.isPending || updateMutation.isPending}
+                className="gap-2"
+              >
+                <Save className="h-4 w-4" />
+                {createMutation.isPending || updateMutation.isPending ? 'Đang lưu...' : 'Lưu'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

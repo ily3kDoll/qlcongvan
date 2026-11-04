@@ -9,7 +9,6 @@ import { People } from '@/pages/category/people'
 import { Partners } from '@/pages/category/partners'
 import { IncomingDocuments } from '@/pages/expertise/incoming-documents'
 import { OutgoingDocuments } from '@/pages/expertise/outgoing-documents'
-import { DocumentAssignments } from '@/pages/expertise/document-assignments'
 import { Requirement } from '@/pages/category/requirement'
 import { createHashRouter } from 'react-router-dom'
 
@@ -37,10 +36,7 @@ export const routes = createHashRouter([
         element: <OutgoingDocuments />,
         path: '/outgoing-documents'
       },
-      {
-        element: <DocumentAssignments />,
-        path: '/document-assignments'
-      },
+
       {
         element: <Partners />,
         path: '/partners'
