@@ -54,9 +54,8 @@ export function PeopleRepo(db: Database.Database): void {
 
   ipcMain.handle(IPC_CHANNELS.PEOPLE.GET_ONE, async (_, id: number) => {
     try {
-      return db
-        .prepare('SELECT * FROM people WHERE id = ? AND deleted_at IS NULL')
-        .get(id) as PeopleData | undefined
+      return db.prepare('SELECT * FROM people WHERE id = ? AND deleted_at IS NULL').get(id) as
+        PeopleData | undefined
     } catch (error) {
       console.error('Lỗi lấy người xử lý theo ID:', error)
       throw error
@@ -83,7 +82,9 @@ export function PeopleRepo(db: Database.Database): void {
             new Date().toISOString()
           )
 
-        return db.prepare('SELECT * FROM people WHERE id = ?').get(result.lastInsertRowid) as PeopleData
+        return db
+          .prepare('SELECT * FROM people WHERE id = ?')
+          .get(result.lastInsertRowid) as PeopleData
       } catch (error) {
         console.error('Lỗi tạo người xử lý:', error)
         throw error
@@ -114,14 +115,13 @@ export function PeopleRepo(db: Database.Database): void {
         ] as const
         const entries = allowedFields
           .filter((field) => data[field] !== undefined)
-          .map((field) => [
-            field,
-            field === 'is_signer' || field === 'is_active'
-              ? data[field]
-                ? 1
-                : 0
-              : data[field]
-          ] as const)
+          .map(
+            (field) =>
+              [
+                field,
+                field === 'is_signer' || field === 'is_active' ? (data[field] ? 1 : 0) : data[field]
+              ] as const
+          )
 
         if (entries.length === 0) {
           return db.prepare('SELECT * FROM people WHERE id = ?').get(id) as PeopleData | undefined

@@ -94,14 +94,12 @@ export function DeliveryMethodsRepo(db: Database.Database): void {
       try {
         if (data.hinh_thuc === undefined) {
           return db.prepare('SELECT * FROM delivery_methods WHERE id = ?').get(id) as
-            | DeliveryMethodsData
-            | undefined
+            DeliveryMethodsData | undefined
         }
 
         db.prepare('UPDATE delivery_methods SET hinh_thuc = ? WHERE id = ?').run(data.hinh_thuc, id)
         return db.prepare('SELECT * FROM delivery_methods WHERE id = ?').get(id) as
-          | DeliveryMethodsData
-          | undefined
+          DeliveryMethodsData | undefined
       } catch (error) {
         console.error('Lỗi cập nhật hình thức gửi:', error)
         throw error

@@ -38,7 +38,12 @@ export function RequirementRepo(db: Database.Database): void {
 
         return {
           data,
-          pagination: { page, limit, total: total.total, totalPages: Math.ceil(total.total / limit) }
+          pagination: {
+            page,
+            limit,
+            total: total.total,
+            totalPages: Math.ceil(total.total / limit)
+          }
         }
       } catch (error) {
         console.error('Lỗi lấy danh sách yêu cầu:', error)
@@ -49,9 +54,8 @@ export function RequirementRepo(db: Database.Database): void {
 
   ipcMain.handle(IPC_CHANNELS.REQUIREMENTS.GET_ONE, async (_, id: number) => {
     try {
-      return db
-        .prepare('SELECT * FROM requirement WHERE id = ? AND deleted_at IS NULL')
-        .get(id) as RequirementData | undefined
+      return db.prepare('SELECT * FROM requirement WHERE id = ? AND deleted_at IS NULL').get(id) as
+        RequirementData | undefined
     } catch (error) {
       console.error('Lỗi lấy yêu cầu theo ID:', error)
       throw error
@@ -65,7 +69,9 @@ export function RequirementRepo(db: Database.Database): void {
         const result = db
           .prepare('INSERT INTO requirement (ten, created_at) VALUES (?, ?)')
           .run(data.ten, new Date().toISOString())
-        return db.prepare('SELECT * FROM requirement WHERE id = ?').get(result.lastInsertRowid) as RequirementData
+        return db
+          .prepare('SELECT * FROM requirement WHERE id = ?')
+          .get(result.lastInsertRowid) as RequirementData
       } catch (error) {
         console.error('Lỗi tạo yêu cầu:', error)
         throw error
@@ -89,7 +95,8 @@ export function RequirementRepo(db: Database.Database): void {
         if (data.ten !== undefined) {
           db.prepare('UPDATE requirement SET ten = ? WHERE id = ?').run(data.ten, id)
         }
-        return db.prepare('SELECT * FROM requirement WHERE id = ?').get(id) as RequirementData | undefined
+        return db.prepare('SELECT * FROM requirement WHERE id = ?').get(id) as
+          RequirementData | undefined
       } catch (error) {
         console.error('Lỗi cập nhật yêu cầu:', error)
         throw error

@@ -186,8 +186,8 @@ export function People() {
         description={
           <>
             Bạn có chắc chắn muốn xóa người xử lý{' '}
-            <span className="font-semibold text-foreground">{itemToDelete?.ho_ten}</span>? Hành
-            động này không thể khôi phục.
+            <span className="font-semibold text-foreground">{itemToDelete?.ho_ten}</span>? Hành động
+            này không thể khôi phục.
           </>
         }
       />

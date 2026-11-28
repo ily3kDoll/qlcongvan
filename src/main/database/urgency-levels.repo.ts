@@ -17,8 +17,7 @@ export function UrgencyLevelsRepository(db: Database.Database) {
         const filters = params?.filters || []
 
         let query = 'SELECT * FROM urgency_levels WHERE deleted_at IS NULL'
-        let countQuery =
-          'SELECT COUNT(*) as total FROM urgency_levels WHERE deleted_at IS NULL'
+        let countQuery = 'SELECT COUNT(*) as total FROM urgency_levels WHERE deleted_at IS NULL'
         const queryParams: Array<string | number> = []
         const countParams: Array<string | number> = []
 
@@ -111,16 +110,14 @@ export function UrgencyLevelsRepository(db: Database.Database) {
 
         if (updates.length === 0) {
           return db.prepare('SELECT * FROM urgency_levels WHERE id = ?').get(id) as
-            | UrgencyLevelsData
-            | undefined
+            UrgencyLevelsData | undefined
         }
 
         values.push(id)
         db.prepare(`UPDATE urgency_levels SET ${updates.join(', ')} WHERE id = ?`).run(...values)
 
         return db.prepare('SELECT * FROM urgency_levels WHERE id = ?').get(id) as
-          | UrgencyLevelsData
-          | undefined
+          UrgencyLevelsData | undefined
       } catch (error) {
         console.error('Lỗi cập nhật mức độ khẩn:', error)
         throw error

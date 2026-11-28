@@ -9,11 +9,7 @@ interface UpdatePeopleDialogProps {
   onSubmit: (id: number, values: PeopleFormValues) => void
 }
 
-export function UpdatePeopleDialog({
-  person,
-  onSubmit,
-  ...props
-}: UpdatePeopleDialogProps) {
+export function UpdatePeopleDialog({ person, onSubmit, ...props }: UpdatePeopleDialogProps) {
   return (
     <PeopleFormModal
       {...props}

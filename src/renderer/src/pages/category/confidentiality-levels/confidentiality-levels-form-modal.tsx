@@ -45,9 +45,10 @@ export function ConfidentialityLevelsFormModal({
   })
 
   useEffect(() => {
-    if (open) {
-      form.setFieldValue('do_mat', initialValues?.do_mat ?? '')
-    }
+    if (!open) return
+
+    const nextValue = initialValues?.do_mat ?? ''
+    form.setFieldValue('do_mat', nextValue)
   }, [initialValues, open, form])
 
   return (

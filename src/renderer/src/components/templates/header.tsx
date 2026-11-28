@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search } from 'lucide-react'
+import { Clock as ClockIcon, Search } from 'lucide-react'
 import {
   Command,
   CommandDialog,
@@ -14,6 +14,36 @@ import {
 } from '@/components/ui/command'
 import { Button } from '../ui/button'
 import { navigationGroups } from '@/lib/navigation'
+
+const pad = (value: number): string => String(value).padStart(2, '0')
+
+function Clock(): React.JSX.Element {
+  const [now, setNow] = useState(() => new Date())
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const hours = pad(now.getHours())
+  const minutes = pad(now.getMinutes())
+  const seconds = pad(now.getSeconds())
+  const date = now.toLocaleDateString('vi-VN', {
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit'
+  })
+
+  return (
+    <div className="flex shrink-0 items-center gap-2 rounded-md border bg-card px-2 py-1 text-xs shadow-xs">
+      <ClockIcon className="size-3.5 text-primary" aria-hidden="true" />
+      <span className="font-semibold tabular-nums">
+        {hours}:{minutes}:{seconds}
+      </span>
+      <span className="hidden text-muted-foreground capitalize sm:inline">{date}</span>
+    </div>
+  )
+}
 
 export default function Header(): React.JSX.Element {
   const [open, setOpen] = useState(false)
@@ -38,17 +68,21 @@ export default function Header(): React.JSX.Element {
 
   return (
     <>
-      <Button
-        variant="outline"
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex w-full max-w-sm items-center gap-2"
-        aria-label="Tìm kiếm trang"
-      >
-        <Search className="size-4" />
-        <span className="flex-1 text-left text-xs text-muted-foreground">Tìm kiếm trang...</span>
-        <CommandShortcut>⌘K</CommandShortcut>
-      </Button>
+      <div className="flex w-full items-center justify-between gap-4">
+        <Button
+          variant="outline"
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex w-full max-w-sm min-w-0 items-center gap-2"
+          aria-label="Tìm kiếm trang"
+        >
+          <Search className="size-4" />
+          <span className="flex-1 text-left text-xs text-muted-foreground">Tìm kiếm trang...</span>
+          <CommandShortcut>⌘K</CommandShortcut>
+        </Button>
+
+        <Clock />
+      </div>
 
       <CommandDialog
         open={open}

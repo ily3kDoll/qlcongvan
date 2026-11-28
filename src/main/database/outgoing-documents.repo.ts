@@ -36,10 +36,7 @@ type DocumentField = (typeof documentFields)[number]
 export function OutgoingDocumentsRepo(db: Database.Database): void {
   ipcMain.handle(
     IPC_CHANNELS.OUTGOING_DOCUMENTS.GET_ALL,
-    async (
-      _,
-      params?: DocumentListParams
-    ) => {
+    async (_, params?: DocumentListParams) => {
       try {
         const page = params?.page && params.page > 0 ? params.page : 1
         const limit = params?.limit && params.limit > 0 ? params.limit : 15
@@ -118,9 +115,8 @@ export function OutgoingDocumentsRepo(db: Database.Database): void {
 
   ipcMain.handle(IPC_CHANNELS.OUTGOING_DOCUMENTS.GET_ONE, async (_, id: number) => {
     try {
-      return db
-        .prepare('SELECT * FROM outgoing_documents WHERE id = ?')
-        .get(id) as OutgoingDocumentsData | undefined
+      return db.prepare('SELECT * FROM outgoing_documents WHERE id = ?').get(id) as
+        OutgoingDocumentsData | undefined
     } catch (error) {
       console.error('Lỗi lấy văn bản đi theo ID:', error)
       throw error
@@ -135,7 +131,9 @@ export function OutgoingDocumentsRepo(db: Database.Database): void {
         const values = columns.map((field) => data[field] ?? null)
         const placeholders = columns.map(() => '?').join(', ')
         const result = db
-          .prepare(`INSERT INTO outgoing_documents (${columns.join(', ')}) VALUES (${placeholders})`)
+          .prepare(
+            `INSERT INTO outgoing_documents (${columns.join(', ')}) VALUES (${placeholders})`
+          )
           .run(...values)
 
         return db
@@ -165,17 +163,15 @@ export function OutgoingDocumentsRepo(db: Database.Database): void {
           ([field, value]) => documentFields.includes(field as DocumentField) && value !== undefined
         )
         if (entries.length === 0) {
-          return db
-            .prepare('SELECT * FROM outgoing_documents WHERE id = ?')
-            .get(id) as OutgoingDocumentsData | undefined
+          return db.prepare('SELECT * FROM outgoing_documents WHERE id = ?').get(id) as
+            OutgoingDocumentsData | undefined
         }
 
         const setClause = entries.map(([field]) => `${field} = ?`).join(', ')
         const values = entries.map(([, value]) => value ?? null)
         db.prepare(`UPDATE outgoing_documents SET ${setClause} WHERE id = ?`).run(...values, id)
-        return db
-          .prepare('SELECT * FROM outgoing_documents WHERE id = ?')
-          .get(id) as OutgoingDocumentsData | undefined
+        return db.prepare('SELECT * FROM outgoing_documents WHERE id = ?').get(id) as
+          OutgoingDocumentsData | undefined
       } catch (error) {
         console.error('Lỗi cập nhật văn bản đi:', error)
         throw error

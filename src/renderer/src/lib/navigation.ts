@@ -37,7 +37,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
     ]
   },
   {
-    label: 'Cài đặt',
+    label: 'Thêm',
     items: [
       { label: 'Đơn vị / phòng ban', path: '/departments', icon: Building2 },
       { label: 'Người xử lý / người ký', path: '/people', icon: Users },

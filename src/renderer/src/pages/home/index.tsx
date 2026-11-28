@@ -32,7 +32,9 @@ export function Home(): React.JSX.Element {
 
       <section aria-labelledby="quick-actions-title" className="space-y-4">
         <div>
-          <h2 id="quick-actions-title" className="text-lg font-semibold">Truy cập nhanh</h2>
+          <h2 id="quick-actions-title" className="text-lg font-semibold">
+            Truy cập nhanh
+          </h2>
           <p className="text-sm text-muted-foreground">Chọn một nghiệp vụ để bắt đầu.</p>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
@@ -65,7 +67,9 @@ export function Home(): React.JSX.Element {
         <div className="flex items-start gap-3">
           <FileText aria-hidden="true" className="mt-0.5 size-5 text-primary" />
           <div>
-            <h2 id="overview-title" className="font-semibold">Tổng quan hệ thống</h2>
+            <h2 id="overview-title" className="font-semibold">
+              Tổng quan hệ thống
+            </h2>
             <p className="mt-1 text-sm leading-6 text-muted-foreground">
               Dùng thanh tìm kiếm ở đầu trang hoặc menu bên trái để truy cập các danh mục cấu hình.
             </p>

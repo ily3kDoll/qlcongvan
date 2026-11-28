@@ -9,11 +9,7 @@ interface UpdatePartnersDialogProps {
   onSubmit: (id: number, values: PartnersFormValues) => void
 }
 
-export function UpdatePartnersDialog({
-  partner,
-  onSubmit,
-  ...props
-}: UpdatePartnersDialogProps) {
+export function UpdatePartnersDialog({ partner, onSubmit, ...props }: UpdatePartnersDialogProps) {
   return (
     <PartnersFormModal
       {...props}

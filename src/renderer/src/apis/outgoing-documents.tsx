@@ -5,8 +5,7 @@ import { DocumentListParams, OutgoingDocumentsData } from 'src/shared/type'
 export const outgoingDocumentsKeys = {
   all: ['outgoing-documents'] as const,
   lists: () => [...outgoingDocumentsKeys.all, 'list'] as const,
-  list: (params?: DocumentListParams) =>
-    [...outgoingDocumentsKeys.lists(), params] as const,
+  list: (params?: DocumentListParams) => [...outgoingDocumentsKeys.lists(), params] as const,
   details: () => [...outgoingDocumentsKeys.all, 'detail'] as const,
   detail: (id: number) => [...outgoingDocumentsKeys.details(), id] as const
 }

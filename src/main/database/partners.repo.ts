@@ -54,9 +54,8 @@ export function PartnersRepo(db: Database.Database): void {
 
   ipcMain.handle(IPC_CHANNELS.PARTNERS.GET_ONE, async (_, id: number) => {
     try {
-      return db
-        .prepare('SELECT * FROM partners WHERE id = ? AND deleted_at IS NULL')
-        .get(id) as PartnersData | undefined
+      return db.prepare('SELECT * FROM partners WHERE id = ? AND deleted_at IS NULL').get(id) as
+        PartnersData | undefined
     } catch (error) {
       console.error('Lỗi lấy cơ quan gửi / nhận theo ID:', error)
       throw error
@@ -95,9 +94,8 @@ export function PartnersRepo(db: Database.Database): void {
     ) => {
       try {
         if (data.ten === undefined) {
-          return db
-            .prepare('SELECT * FROM partners WHERE id = ?')
-            .get(id) as PartnersData | undefined
+          return db.prepare('SELECT * FROM partners WHERE id = ?').get(id) as
+            PartnersData | undefined
         }
 
         db.prepare('UPDATE partners SET ten = ? WHERE id = ?').run(data.ten, id)

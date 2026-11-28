@@ -9,7 +9,11 @@ interface UpdateRequirementDialogProps {
   onSubmit: (id: number, values: RequirementFormValues) => void
 }
 
-export function UpdateRequirementDialog({ requirement, onSubmit, ...props }: UpdateRequirementDialogProps) {
+export function UpdateRequirementDialog({
+  requirement,
+  onSubmit,
+  ...props
+}: UpdateRequirementDialogProps) {
   return (
     <RequirementFormModal
       {...props}

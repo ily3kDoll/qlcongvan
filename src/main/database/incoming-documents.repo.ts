@@ -40,10 +40,7 @@ type DocumentField = (typeof documentFields)[number]
 export function IncomingDocumentsRepo(db: Database.Database): void {
   ipcMain.handle(
     IPC_CHANNELS.INCOMING_DOCUMENTS.GET_ALL,
-    async (
-      _,
-      params?: DocumentListParams
-    ) => {
+    async (_, params?: DocumentListParams) => {
       try {
         const page = params?.page && params.page > 0 ? params.page : 1
         const limit = params?.limit && params.limit > 0 ? params.limit : 15
