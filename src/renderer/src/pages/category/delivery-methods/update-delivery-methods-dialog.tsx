@@ -1,5 +1,5 @@
 import { DeliveryMethodsFormValues } from '@/schemas/delivery-methods'
-import { DeliveryMethodsData } from 'src/shared/type'
+import { DeliveryMethodsData } from '@shared/type'
 import { DeliveryMethodsFormModal } from './delivery-methods-form-modal'
 
 interface UpdateDeliveryMethodsDialogProps {

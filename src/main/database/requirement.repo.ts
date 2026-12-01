@@ -1,11 +1,11 @@
-import Database from 'better-sqlite3'
 import { ipcMain } from 'electron'
 import { IPC_CHANNELS } from '../../shared/constants'
 import { RequirementData } from '../../shared/type'
+import { getDb } from './db'
 
 const searchableFields = ['ten']
 
-export function RequirementRepo(db: Database.Database): void {
+export function RequirementRepo(): void {
   ipcMain.handle(
     IPC_CHANNELS.REQUIREMENTS.GET_ALL,
     async (
@@ -13,36 +13,41 @@ export function RequirementRepo(db: Database.Database): void {
       params?: { page?: number; limit?: number; filters?: Array<{ field: string; value: string }> }
     ) => {
       try {
+        const db = await getDb()
         const page = params?.page && params.page > 0 ? params.page : 1
         const limit = params?.limit && params.limit > 0 ? params.limit : 15
         const offset = (page - 1) * limit
-        let query = 'SELECT * FROM requirement WHERE deleted_at IS NULL'
-        let countQuery = 'SELECT COUNT(*) as total FROM requirement WHERE deleted_at IS NULL'
-        const queryParams: Array<string | number> = []
-        const countParams: string[] = []
+
+        let whereClause = 'WHERE deleted_at IS NULL'
+        const filterParams: string[] = []
 
         for (const filter of params?.filters ?? []) {
           if (searchableFields.includes(filter.field) && filter.value) {
-            query += ` AND ${filter.field} LIKE ?`
-            countQuery += ` AND ${filter.field} LIKE ?`
-            const searchValue = `%${filter.value}%`
-            queryParams.push(searchValue)
-            countParams.push(searchValue)
+            filterParams.push(`%${filter.value}%`)
+            whereClause += ` AND ${filter.field} ILIKE $${filterParams.length}`
           }
         }
 
-        query += ' LIMIT ? OFFSET ?'
-        queryParams.push(limit, offset)
-        const data = db.prepare(query).all(...queryParams) as RequirementData[]
-        const total = db.prepare(countQuery).get(...countParams) as { total: number }
+        const countQuery = `SELECT COUNT(*)::int AS total FROM requirement ${whereClause}`
+        const countRes = await db.query<{ total: number }>(countQuery, filterParams)
+        const total = countRes.rows[0]?.total ?? 0
+
+        const dataParams: Array<string | number> = [...filterParams, limit, offset]
+        const dataQuery = `
+          SELECT * FROM requirement
+          ${whereClause}
+          ORDER BY id DESC
+          LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}
+        `
+        const dataRes = await db.query<RequirementData>(dataQuery, dataParams)
 
         return {
-          data,
+          data: dataRes.rows,
           pagination: {
             page,
             limit,
-            total: total.total,
-            totalPages: Math.ceil(total.total / limit)
+            total,
+            totalPages: Math.ceil(total / limit)
           }
         }
       } catch (error) {
@@ -54,8 +59,12 @@ export function RequirementRepo(db: Database.Database): void {
 
   ipcMain.handle(IPC_CHANNELS.REQUIREMENTS.GET_ONE, async (_, id: number) => {
     try {
-      return db.prepare('SELECT * FROM requirement WHERE id = ? AND deleted_at IS NULL').get(id) as
-        RequirementData | undefined
+      const db = await getDb()
+      const res = await db.query<RequirementData>(
+        'SELECT * FROM requirement WHERE id = $1 AND deleted_at IS NULL',
+        [id]
+      )
+      return res.rows[0]
     } catch (error) {
       console.error('Lỗi lấy yêu cầu theo ID:', error)
       throw error
@@ -66,12 +75,14 @@ export function RequirementRepo(db: Database.Database): void {
     IPC_CHANNELS.REQUIREMENTS.CREATE,
     async (_, data: Omit<RequirementData, 'id' | 'created_at' | 'deleted_at'>) => {
       try {
-        const result = db
-          .prepare('INSERT INTO requirement (ten, created_at) VALUES (?, ?)')
-          .run(data.ten, new Date().toISOString())
-        return db
-          .prepare('SELECT * FROM requirement WHERE id = ?')
-          .get(result.lastInsertRowid) as RequirementData
+        const db = await getDb()
+        const res = await db.query<RequirementData>(
+          `INSERT INTO requirement (ten, created_at)
+           VALUES ($1, $2)
+           RETURNING *`,
+          [data.ten, new Date().toISOString()]
+        )
+        return res.rows[0]
       } catch (error) {
         console.error('Lỗi tạo yêu cầu:', error)
         throw error
@@ -92,11 +103,22 @@ export function RequirementRepo(db: Database.Database): void {
       }
     ) => {
       try {
-        if (data.ten !== undefined) {
-          db.prepare('UPDATE requirement SET ten = ? WHERE id = ?').run(data.ten, id)
+        const db = await getDb()
+        if (data.ten === undefined) {
+          const res = await db.query<RequirementData>('SELECT * FROM requirement WHERE id = $1', [
+            id
+          ])
+          return res.rows[0]
         }
-        return db.prepare('SELECT * FROM requirement WHERE id = ?').get(id) as
-          RequirementData | undefined
+
+        const res = await db.query<RequirementData>(
+          `UPDATE requirement
+           SET ten = $1
+           WHERE id = $2
+           RETURNING *`,
+          [data.ten, id]
+        )
+        return res.rows[0]
       } catch (error) {
         console.error('Lỗi cập nhật yêu cầu:', error)
         throw error
@@ -106,10 +128,12 @@ export function RequirementRepo(db: Database.Database): void {
 
   ipcMain.handle(IPC_CHANNELS.REQUIREMENTS.DELETE_ONE, async (_, id: number) => {
     try {
-      const result = db
-        .prepare('UPDATE requirement SET deleted_at = ? WHERE id = ?')
-        .run(new Date().toISOString(), id)
-      return { success: result.changes > 0, id }
+      const db = await getDb()
+      const res = await db.query('UPDATE requirement SET deleted_at = $1 WHERE id = $2', [
+        new Date().toISOString(),
+        id
+      ])
+      return { success: (res.affectedRows ?? 0) > 0, id }
     } catch (error) {
       console.error('Lỗi xóa yêu cầu:', error)
       throw error
@@ -119,11 +143,12 @@ export function RequirementRepo(db: Database.Database): void {
   ipcMain.handle(IPC_CHANNELS.REQUIREMENTS.DELETE_MANY, async (_, ids: number[]) => {
     try {
       if (!ids.length) return { success: false, count: 0 }
-      const placeholders = ids.map(() => '?').join(', ')
-      const result = db
-        .prepare(`UPDATE requirement SET deleted_at = ? WHERE id IN (${placeholders})`)
-        .run(new Date().toISOString(), ...ids)
-      return { success: true, count: result.changes }
+      const db = await getDb()
+      const res = await db.query(
+        'UPDATE requirement SET deleted_at = $1 WHERE id = ANY($2::int[])',
+        [new Date().toISOString(), ids]
+      )
+      return { success: true, count: res.affectedRows ?? 0 }
     } catch (error) {
       console.error('Lỗi xóa nhiều yêu cầu:', error)
       throw error

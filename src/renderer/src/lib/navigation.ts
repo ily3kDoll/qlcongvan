@@ -2,6 +2,7 @@ import {
   AlertCircle,
   Building,
   Building2,
+  Calendar,
   CheckSquare,
   FileText,
   Files,
@@ -32,6 +33,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
   {
     label: 'Văn bản',
     items: [
+      { label: 'Lịch', path: '/schedules', icon: Calendar },
       { label: 'Văn bản đến', path: '/incoming-documents', icon: FileText },
       { label: 'Văn bản đi', path: '/outgoing-documents', icon: Send }
     ]

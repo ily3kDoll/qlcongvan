@@ -1,6 +1,6 @@
 import { queryClient } from '@/lib/utils'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ConfidentialityLevelsData, QueryPagination } from 'src/shared/type'
+import { ConfidentialityLevelsData, QueryPagination } from '@shared/type'
 
 export const confidentialityLevelsKeys = {
   all: ['confidentiality-levels'] as const,

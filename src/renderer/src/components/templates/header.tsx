@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/command'
 import { Button } from '../ui/button'
 import { navigationGroups } from '@/lib/navigation'
+import { DatabaseManagerDropdown } from '../database-manage'
 
 const pad = (value: number): string => String(value).padStart(2, '0')
 
@@ -80,8 +81,10 @@ export default function Header(): React.JSX.Element {
           <span className="flex-1 text-left text-xs text-muted-foreground">Tìm kiếm trang...</span>
           <CommandShortcut>⌘K</CommandShortcut>
         </Button>
-
-        <Clock />
+        <div className='flex items-center gap-1'>
+          <DatabaseManagerDropdown />
+          <Clock />
+        </div>
       </div>
 
       <CommandDialog

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { QueryPagination, UrgencyLevelsData } from 'src/shared/type'
+import { QueryPagination, UrgencyLevelsData } from '@shared/type'
 
 export const urgencyLevelsKeys = {
   all: ['urgency-levels'] as const,

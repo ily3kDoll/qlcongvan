@@ -1,5 +1,5 @@
 import { PeopleFormValues } from '@/schemas/people'
-import { PeopleData } from 'src/shared/type'
+import { PeopleData } from '@shared/type'
 import { PeopleFormModal } from './people-form-modal'
 
 interface UpdatePeopleDialogProps {

@@ -1,4 +1,4 @@
-import { UrgencyLevelsData } from 'src/shared/type'
+import { UrgencyLevelsData } from '@shared/type'
 import { UrgencyLevelsFormValues } from '@/schemas/urgency-levels'
 import { UrgencyLevelsFormModal } from './urgency-levels-form-modal'
 

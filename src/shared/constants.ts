@@ -1,4 +1,10 @@
 export const IPC_CHANNELS = {
+  DATABASE: {
+    GET_STORAGE: 'db:get-storage-path',
+    SELECT_STORAGE: 'db:select-storage-dir',
+    EXPORT_DATA: 'db:export-data',
+    IMPORT_DATA: 'db:import-data'
+  },
   CONFIDENTIALITY_LEVELS: {
     GET_ALL: 'confidentiality_levels:get-all',
     GET_ONE: 'confidentiality_levels:get-one',

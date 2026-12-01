@@ -1,9 +1,9 @@
-import Database from 'better-sqlite3'
 import { ipcMain } from 'electron'
 import { IPC_CHANNELS } from '../../shared/constants'
 import { UrgencyLevelsData } from '../../shared/type'
+import { getDb } from './db'
 
-export function UrgencyLevelsRepository(db: Database.Database) {
+export function UrgencyLevelsRepository(): void {
   ipcMain.handle(
     IPC_CHANNELS.URGENCY_LEVELS.GET_ALL,
     async (
@@ -11,39 +11,42 @@ export function UrgencyLevelsRepository(db: Database.Database) {
       params?: { page?: number; limit?: number; filters?: Array<{ field: string; value: string }> }
     ) => {
       try {
+        const db = await getDb()
         const page = params?.page && params.page > 0 ? params.page : 1
         const limit = params?.limit && params.limit > 0 ? params.limit : 15
         const offset = (page - 1) * limit
         const filters = params?.filters || []
 
-        let query = 'SELECT * FROM urgency_levels WHERE deleted_at IS NULL'
-        let countQuery = 'SELECT COUNT(*) as total FROM urgency_levels WHERE deleted_at IS NULL'
-        const queryParams: Array<string | number> = []
-        const countParams: Array<string | number> = []
+        let whereClause = 'WHERE deleted_at IS NULL'
+        const filterParams: string[] = []
 
         for (const filter of filters) {
           if (filter.field === 'do_khan' && filter.value) {
-            query += ' AND do_khan LIKE ?'
-            countQuery += ' AND do_khan LIKE ?'
-            const searchValue = `%${filter.value}%`
-            queryParams.push(searchValue)
-            countParams.push(searchValue)
+            filterParams.push(`%${filter.value}%`)
+            whereClause += ` AND do_khan ILIKE $${filterParams.length}`
           }
         }
 
-        query += ' LIMIT ? OFFSET ?'
-        queryParams.push(limit, offset)
+        const countQuery = `SELECT COUNT(*)::int AS total FROM urgency_levels ${whereClause}`
+        const countRes = await db.query<{ total: number }>(countQuery, filterParams)
+        const total = countRes.rows[0]?.total ?? 0
 
-        const data = db.prepare(query).all(...queryParams) as UrgencyLevelsData[]
-        const totalResult = db.prepare(countQuery).get(...countParams) as { total: number }
+        const dataParams: Array<string | number> = [...filterParams, limit, offset]
+        const dataQuery = `
+          SELECT * FROM urgency_levels
+          ${whereClause}
+          ORDER BY id DESC
+          LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}
+        `
+        const dataRes = await db.query<UrgencyLevelsData>(dataQuery, dataParams)
 
         return {
-          data,
+          data: dataRes.rows,
           pagination: {
             page,
             limit,
-            total: totalResult.total,
-            totalPages: Math.ceil(totalResult.total / limit)
+            total,
+            totalPages: Math.ceil(total / limit)
           }
         }
       } catch (error) {
@@ -55,9 +58,12 @@ export function UrgencyLevelsRepository(db: Database.Database) {
 
   ipcMain.handle(IPC_CHANNELS.URGENCY_LEVELS.GET_ONE, async (_, id: number) => {
     try {
-      return db
-        .prepare('SELECT * FROM urgency_levels WHERE id = ? AND deleted_at IS NULL')
-        .get(id) as UrgencyLevelsData | undefined
+      const db = await getDb()
+      const res = await db.query<UrgencyLevelsData>(
+        'SELECT * FROM urgency_levels WHERE id = $1 AND deleted_at IS NULL',
+        [id]
+      )
+      return res.rows[0]
     } catch (error) {
       console.error('Lỗi lấy mức độ khẩn theo ID:', error)
       throw error
@@ -68,15 +74,14 @@ export function UrgencyLevelsRepository(db: Database.Database) {
     IPC_CHANNELS.URGENCY_LEVELS.CREATE,
     async (_, data: Omit<UrgencyLevelsData, 'id' | 'created_at' | 'deleted_at'>) => {
       try {
-        const result = db
-          .prepare(
-            'INSERT INTO urgency_levels (do_khan, so_ngay_xu_ly, created_at) VALUES (?, ?, ?)'
-          )
-          .run(data.do_khan, data.so_ngay_xu_ly, new Date().toISOString())
-
-        return db
-          .prepare('SELECT * FROM urgency_levels WHERE id = ?')
-          .get(result.lastInsertRowid) as UrgencyLevelsData
+        const db = await getDb()
+        const res = await db.query<UrgencyLevelsData>(
+          `INSERT INTO urgency_levels (do_khan, so_ngay_xu_ly, created_at)
+           VALUES ($1, $2, $3)
+           RETURNING *`,
+          [data.do_khan, data.so_ngay_xu_ly, new Date().toISOString()]
+        )
+        return res.rows[0]
       } catch (error) {
         console.error('Lỗi tạo mức độ khẩn:', error)
         throw error
@@ -97,27 +102,36 @@ export function UrgencyLevelsRepository(db: Database.Database) {
       }
     ) => {
       try {
+        const db = await getDb()
         const updates: string[] = []
         const values: Array<string | number> = []
+
         if (data.do_khan !== undefined) {
-          updates.push('do_khan = ?')
           values.push(data.do_khan)
+          updates.push(`do_khan = $${values.length}`)
         }
         if (data.so_ngay_xu_ly !== undefined) {
-          updates.push('so_ngay_xu_ly = ?')
           values.push(data.so_ngay_xu_ly)
+          updates.push(`so_ngay_xu_ly = $${values.length}`)
         }
 
         if (updates.length === 0) {
-          return db.prepare('SELECT * FROM urgency_levels WHERE id = ?').get(id) as
-            UrgencyLevelsData | undefined
+          const res = await db.query<UrgencyLevelsData>(
+            'SELECT * FROM urgency_levels WHERE id = $1',
+            [id]
+          )
+          return res.rows[0]
         }
 
         values.push(id)
-        db.prepare(`UPDATE urgency_levels SET ${updates.join(', ')} WHERE id = ?`).run(...values)
-
-        return db.prepare('SELECT * FROM urgency_levels WHERE id = ?').get(id) as
-          UrgencyLevelsData | undefined
+        const res = await db.query<UrgencyLevelsData>(
+          `UPDATE urgency_levels
+           SET ${updates.join(', ')}
+           WHERE id = $${values.length}
+           RETURNING *`,
+          values
+        )
+        return res.rows[0]
       } catch (error) {
         console.error('Lỗi cập nhật mức độ khẩn:', error)
         throw error
@@ -127,10 +141,12 @@ export function UrgencyLevelsRepository(db: Database.Database) {
 
   ipcMain.handle(IPC_CHANNELS.URGENCY_LEVELS.DELETE_ONE, async (_, id: number) => {
     try {
-      const result = db
-        .prepare('UPDATE urgency_levels SET deleted_at = ? WHERE id = ?')
-        .run(new Date().toISOString(), id)
-      return { success: result.changes > 0, id }
+      const db = await getDb()
+      const res = await db.query('UPDATE urgency_levels SET deleted_at = $1 WHERE id = $2', [
+        new Date().toISOString(),
+        id
+      ])
+      return { success: (res.affectedRows ?? 0) > 0, id }
     } catch (error) {
       console.error('Lỗi xóa mức độ khẩn:', error)
       throw error
@@ -143,11 +159,12 @@ export function UrgencyLevelsRepository(db: Database.Database) {
         return { success: false, count: 0 }
       }
 
-      const placeholders = ids.map(() => '?').join(', ')
-      const result = db
-        .prepare(`UPDATE urgency_levels SET deleted_at = ? WHERE id IN (${placeholders})`)
-        .run(new Date().toISOString(), ...ids)
-      return { success: true, count: result.changes }
+      const db = await getDb()
+      const res = await db.query(
+        'UPDATE urgency_levels SET deleted_at = $1 WHERE id = ANY($2::int[])',
+        [new Date().toISOString(), ids]
+      )
+      return { success: true, count: res.affectedRows ?? 0 }
     } catch (error) {
       console.error('Lỗi xóa nhiều mức độ khẩn:', error)
       throw error

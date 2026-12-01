@@ -14,8 +14,20 @@ import {
   RequirementData
 } from '../shared/type'
 
+export type DbActionResult =
+  | { success: true; path?: string; filePath?: string }
+  | { success: false; canceled?: boolean; error?: string }
+
 // Custom APIs for renderer
 const api = {
+  database: {
+    getStoragePath: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.DATABASE.GET_STORAGE),
+    selectStorageDir: (): Promise<DbActionResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DATABASE.SELECT_STORAGE),
+    exportData: (): Promise<DbActionResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DATABASE.EXPORT_DATA),
+    importData: (): Promise<DbActionResult> => ipcRenderer.invoke(IPC_CHANNELS.DATABASE.IMPORT_DATA)
+  },
   confidentialityLevels: {
     getAll: (params?: {
       page?: number

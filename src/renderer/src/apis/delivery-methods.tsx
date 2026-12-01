@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { DeliveryMethodsData, QueryPagination } from 'src/shared/type'
+import { DeliveryMethodsData, QueryPagination } from '@shared/type'
 
 export const deliveryMethodsKeys = {
   all: ['delivery-methods'] as const,

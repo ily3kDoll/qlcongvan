@@ -1,6 +1,6 @@
 import { queryClient } from '@/lib/utils'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { PeopleData, QueryPagination } from 'src/shared/type'
+import { PeopleData, QueryPagination } from '@shared/type'
 
 export const peopleKeys = {
   all: ['people'] as const,

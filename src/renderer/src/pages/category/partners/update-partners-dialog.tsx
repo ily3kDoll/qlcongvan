@@ -1,5 +1,5 @@
 import { PartnersFormValues } from '@/schemas/partners'
-import { PartnersData } from 'src/shared/type'
+import { PartnersData } from '@shared/type'
 import { PartnersFormModal } from './partners-form-modal'
 
 interface UpdatePartnersDialogProps {

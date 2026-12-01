@@ -1,6 +1,6 @@
 import { DepartmentFormValues } from '@/schemas/department'
 import { DepartmentFormModal } from './department-form-modal'
-import { DepartmentData } from 'src/shared/type'
+import { DepartmentData } from '@shared/type'
 
 interface UpdateDepartmentDialogProps {
   open: boolean

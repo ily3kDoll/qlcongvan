@@ -1,4 +1,4 @@
-import { OutgoingDocumentsData } from 'src/shared/type'
+import { OutgoingDocumentsData } from '@shared/type'
 
 export function getDocumentStatus(document: Partial<OutgoingDocumentsData>): {
   label: string

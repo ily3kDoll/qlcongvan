@@ -1,6 +1,6 @@
 import { queryClient } from '@/lib/utils'
 import { useQuery, useMutation } from '@tanstack/react-query'
-import { DepartmentData, QueryPagination } from 'src/shared/type'
+import { DepartmentData, QueryPagination } from '@shared/type'
 
 // Định nghĩa Query Keys chuẩn (Query Key Factories)
 export const departmentKeys = {

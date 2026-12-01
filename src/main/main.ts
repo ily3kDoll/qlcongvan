@@ -1,8 +1,8 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../renderer/src/assets/bca.png?asset'
-import { initDatabase } from './database/db'
+import { closeDatabase, initDatabase } from './database/db'
 import { DepartmentRepository } from './database/department.repo'
 import { DocumentTypeRepository } from './database/document-type.repo'
 import { UrgencyLevelsRepository } from './database/urgency-levels.repo'
@@ -13,6 +13,7 @@ import { PartnersRepo } from './database/partners.repo'
 import { IncomingDocumentsRepo } from './database/incoming-documents.repo'
 import { OutgoingDocumentsRepo } from './database/outgoing-documents.repo'
 import { RequirementRepo } from './database/requirement.repo'
+import { registerDatabaseIpcHandlers } from './database/database-ipc-handler'
 
 function createWindow(): void {
   // Create the browser window.
@@ -54,35 +55,38 @@ function createWindow(): void {
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
-app.whenReady().then(() => {
-  // Set app user model id for windows
+app.whenReady().then(async () => {
   electronApp.setAppUserModelId('com.electron')
 
-  // Default open or close DevTools by F12 in development
-  // and ignore CommandOrControl + R in production.
-  // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
 
   // Initialize the database
-  const db = initDatabase()
-  if (!db) {
-    console.error('Failed to initialize the database.')
+  try {
+    await initDatabase()
+  } catch (error: any) {
+    console.error('Failed to initialize the database:', error)
+    dialog.showErrorBox(
+      'Lỗi khởi tạo cơ sở dữ liệu',
+      `Không thể khởi động PGlite: ${error?.message || error}`
+    )
     app.quit()
     return
   }
+
   // IPC Handler
-  DepartmentRepository(db)
-  DocumentTypeRepository(db)
-  UrgencyLevelsRepository(db)
-  ConfidentialityLevelsRepo(db)
-  DeliveryMethodsRepo(db)
-  PeopleRepo(db)
-  PartnersRepo(db)
-  IncomingDocumentsRepo(db)
-  OutgoingDocumentsRepo(db)
-  RequirementRepo(db)
+  registerDatabaseIpcHandlers()
+  DepartmentRepository()
+  DocumentTypeRepository()
+  UrgencyLevelsRepository()
+  ConfidentialityLevelsRepo()
+  DeliveryMethodsRepo()
+  PeopleRepo()
+  PartnersRepo()
+  IncomingDocumentsRepo()
+  OutgoingDocumentsRepo()
+  RequirementRepo()
 
   // IPC test
   ipcMain.on('ping', () => console.log('pong'))
@@ -90,18 +94,28 @@ app.whenReady().then(() => {
   createWindow()
 
   app.on('activate', function () {
-    // On macOS it's common to re-create a window in the app when the
-    // dock icon is clicked and there are no other windows open.
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
 
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit()
+  }
+})
+
+let isQuitting = false
+app.on('before-quit', async (event) => {
+  if (!isQuitting) {
+    event.preventDefault()
+    isQuitting = true
+    try {
+      await closeDatabase()
+    } catch (err) {
+      console.error('Lỗi khi đóng database:', err)
+    } finally {
+      app.exit(0)
+    }
   }
 })
 

@@ -1,4 +1,4 @@
-import { DocumentTypeData } from 'src/shared/type'
+import { DocumentTypeData } from '@shared/type'
 import { DocumentTypeFormValues } from '@/schemas/document-type'
 import { DocumentTypeFormModal } from './document-type-form-modal'
 

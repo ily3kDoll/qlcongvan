@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { queryClient } from '@/lib/utils'
 import { ConfidentialityLevelsFormValues } from '@/schemas/confidentiality-levels'
-import { ConfidentialityLevelsData } from 'src/shared/type'
+import { ConfidentialityLevelsData } from '@shared/type'
 import { createColumnHelper } from '@tanstack/react-table'
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'

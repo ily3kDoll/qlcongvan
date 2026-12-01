@@ -26,7 +26,7 @@ import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { UpdateDepartmentDialog } from './update-department-dialog'
 import { DeleteAlertModal } from '@/components/ui/delete-alert-modal'
 import { toast } from 'sonner'
-import { DepartmentData } from 'src/shared/type'
+import { DepartmentData } from '@shared/type'
 
 export function Department() {
   // 1. Quản lý trạng thái (State) đóng/mở của các Dialog (Modal)

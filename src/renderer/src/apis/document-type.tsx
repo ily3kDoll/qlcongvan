@@ -1,6 +1,6 @@
 import { queryClient } from '@/lib/utils'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { DocumentTypeData, QueryPagination } from 'src/shared/type'
+import { DocumentTypeData, QueryPagination } from '@shared/type'
 
 export const documentTypeKeys = {
   all: ['document-types'] as const,

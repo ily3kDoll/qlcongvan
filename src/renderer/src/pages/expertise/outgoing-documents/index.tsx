@@ -17,7 +17,7 @@ import { useDepartments } from '@/apis/department'
 import { usePeople } from '@/apis/people'
 import { downloadDocx, type DocxField } from '@/lib/docx-export'
 import { toOptions } from '@/lib/options'
-import { OutgoingDocumentsData } from 'src/shared/type'
+import { OutgoingDocumentsData } from '@shared/type'
 import {
   EditableField,
   EditableOutgoingDocument,

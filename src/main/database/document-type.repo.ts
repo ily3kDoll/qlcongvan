@@ -1,9 +1,18 @@
-import Database from 'better-sqlite3'
-import { IPC_CHANNELS } from '../../shared/constants'
 import { ipcMain } from 'electron'
-import { DocumentTypeData } from '../../shared/type' // Đảm bảo bạn đã khai báo type này ở shared
+import { IPC_CHANNELS } from '../../shared/constants'
+import { DocumentTypeData } from '../../shared/type'
+import { getDb } from './db'
 
-export function DocumentTypeRepository(db: Database.Database) {
+const SEARCHABLE_FIELDS = ['ten_loai', 'viet_tat', 'mau_van_ban_url'] as const
+const MUTABLE_FIELDS = [
+  'ten_loai',
+  'viet_tat',
+  'so_di_cuoi_truoc',
+  'mau_van_ban_url',
+  'is_active'
+] as const
+
+export function DocumentTypeRepository(): void {
   // 1. LẤY TẤT CẢ (Phân trang + Tìm kiếm nhiều field)
   ipcMain.handle(
     IPC_CHANNELS.DOCUMENT_TYPES.GET_ALL,
@@ -12,45 +21,41 @@ export function DocumentTypeRepository(db: Database.Database) {
       params?: { page?: number; limit?: number; filters?: Array<{ field: string; value: string }> }
     ) => {
       try {
+        const db = await getDb()
         const page = params?.page && params.page > 0 ? params.page : 1
         const limit = params?.limit && params.limit > 0 ? params.limit : 15
         const offset = (page - 1) * limit
         const filters = params?.filters || []
 
-        let query = 'SELECT * FROM document_types WHERE deleted_at IS NULL'
-        let countQuery = 'SELECT COUNT(*) as total FROM document_types WHERE deleted_at IS NULL'
-        const queryParams: any[] = []
-        const countParams: any[] = []
+        let whereClause = 'WHERE deleted_at IS NULL'
+        const filterParams: string[] = []
 
-        // Duyệt qua từng điều kiện filter được truyền lên từ frontend
-        if (filters.length > 0) {
-          filters.forEach((filter) => {
-            // Kiểm tra bảo mật cơ bản tên cột tránh SQL Injection (chỉ cho phép các cột hợp lệ)
-            const allowedFields = ['ten_loai', 'viet_tat', 'mau_van_ban_url']
-            if (filter.field && allowedFields.includes(filter.field) && filter.value) {
-              query += ` AND ${filter.field} LIKE ?`
-              countQuery += ` AND ${filter.field} LIKE ?`
-
-              const searchValue = `%${filter.value}%`
-              queryParams.push(searchValue)
-              countParams.push(searchValue)
-            }
-          })
+        for (const filter of filters) {
+          if (
+            filter.field &&
+            (SEARCHABLE_FIELDS as readonly string[]).includes(filter.field) &&
+            filter.value
+          ) {
+            filterParams.push(`%${filter.value}%`)
+            whereClause += ` AND ${filter.field} ILIKE $${filterParams.length}`
+          }
         }
 
-        // Thêm phân trang
-        query += ' LIMIT ? OFFSET ?'
-        queryParams.push(limit, offset)
+        const countQuery = `SELECT COUNT(*)::int AS total FROM document_types ${whereClause}`
+        const countRes = await db.query<{ total: number }>(countQuery, filterParams)
+        const total = countRes.rows[0]?.total ?? 0
 
-        const stmt = db.prepare(query)
-        const countStmt = db.prepare(countQuery)
-
-        const data = stmt.all(...queryParams) as DocumentTypeData[]
-        const totalResult = countStmt.get(...countParams) as { total: number }
-        const total = totalResult ? totalResult.total : 0
+        const dataParams: Array<string | number> = [...filterParams, limit, offset]
+        const dataQuery = `
+          SELECT * FROM document_types
+          ${whereClause}
+          ORDER BY id DESC
+          LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}
+        `
+        const dataRes = await db.query<DocumentTypeData>(dataQuery, dataParams)
 
         return {
-          data,
+          data: dataRes.rows,
           pagination: {
             page,
             limit,
@@ -68,8 +73,12 @@ export function DocumentTypeRepository(db: Database.Database) {
   // 2. LẤY MỘT (Tìm kiếm theo ID)
   ipcMain.handle(IPC_CHANNELS.DOCUMENT_TYPES.GET_ONE, async (_, id: number) => {
     try {
-      const stmt = db.prepare('SELECT * FROM document_types WHERE id = ? AND deleted_at IS NULL')
-      return stmt.get(id) as DocumentTypeData | undefined
+      const db = await getDb()
+      const res = await db.query<DocumentTypeData>(
+        'SELECT * FROM document_types WHERE id = $1 AND deleted_at IS NULL',
+        [id]
+      )
+      return res.rows[0]
     } catch (error) {
       console.error('Lỗi lấy loại văn bản theo ID:', error)
       throw error
@@ -81,23 +90,29 @@ export function DocumentTypeRepository(db: Database.Database) {
     IPC_CHANNELS.DOCUMENT_TYPES.CREATE,
     async (_, data: Omit<DocumentTypeData, 'id' | 'created_at' | 'deleted_at'>) => {
       try {
-        const createdAt = new Date().toISOString()
+        const db = await getDb()
+        const entries = Object.entries(data)
+          .filter(
+            ([key, value]) =>
+              (MUTABLE_FIELDS as readonly string[]).includes(key) && value !== undefined
+          )
+          .map(([key, value]) => [key, key === 'is_active' ? Boolean(value) : value] as const)
 
-        const keys = Object.keys(data)
-        const values = Object.values(data)
+        const keys = entries.map(([key]) => key)
+        const values: unknown[] = entries.map(([, value]) => value)
 
         keys.push('created_at')
-        values.push(createdAt)
+        values.push(new Date().toISOString())
 
-        const placeholders = keys.map(() => '?').join(', ')
-        const query = `INSERT INTO document_types (${keys.join(', ')}) VALUES (${placeholders})`
+        const placeholders = keys.map((_, idx) => `$${idx + 1}`).join(', ')
+        const query = `
+          INSERT INTO document_types (${keys.join(', ')})
+          VALUES (${placeholders})
+          RETURNING *
+        `
 
-        const stmt = db.prepare(query)
-        const result = stmt.run(...values)
-
-        // Trả về bản ghi vừa được tạo thành công
-        const selectStmt = db.prepare('SELECT * FROM document_types WHERE id = ?')
-        return selectStmt.get(result.lastInsertRowid) as DocumentTypeData
+        const res = await db.query<DocumentTypeData>(query, values)
+        return res.rows[0]
       } catch (error) {
         console.error('Lỗi tạo loại văn bản:', error)
         throw error
@@ -116,25 +131,34 @@ export function DocumentTypeRepository(db: Database.Database) {
       }: { id: number; data: Partial<Omit<DocumentTypeData, 'id' | 'created_at' | 'deleted_at'>> }
     ) => {
       try {
-        // Lọc bỏ các trường có giá trị là undefined
-        const entries = Object.entries(data).filter(([_, value]) => value !== undefined)
+        const db = await getDb()
+        const entries = Object.entries(data)
+          .filter(
+            ([key, value]) =>
+              (MUTABLE_FIELDS as readonly string[]).includes(key) && value !== undefined
+          )
+          .map(([key, value]) => [key, key === 'is_active' ? Boolean(value) : value] as const)
 
         if (entries.length === 0) {
-          const stmt = db.prepare('SELECT * FROM document_types WHERE id = ?')
-          return stmt.get(id) as DocumentTypeData
+          const res = await db.query<DocumentTypeData>(
+            'SELECT * FROM document_types WHERE id = $1',
+            [id]
+          )
+          return res.rows[0]
         }
 
-        const setClause = entries.map(([key]) => `${key} = ?`).join(', ')
-        const values = entries.map(([_, value]) => value)
-        values.push(String(id)) // Thêm ID vào cuối mảng giá trị cho mệnh đề WHERE
+        const setClause = entries.map(([key], idx) => `${key} = $${idx + 1}`).join(', ')
+        const values: unknown[] = entries.map(([, value]) => value)
+        values.push(id)
 
-        const query = `UPDATE document_types SET ${setClause} WHERE id = ?`
-        const stmt = db.prepare(query)
-        stmt.run(...values)
-
-        // Trả về bản ghi sau khi đã update
-        const selectStmt = db.prepare('SELECT * FROM document_types WHERE id = ?')
-        return selectStmt.get(id) as DocumentTypeData
+        const query = `
+          UPDATE document_types
+          SET ${setClause}
+          WHERE id = $${values.length}
+          RETURNING *
+        `
+        const res = await db.query<DocumentTypeData>(query, values)
+        return res.rows[0]
       } catch (error) {
         console.error('Lỗi cập nhật loại văn bản:', error)
         throw error
@@ -145,11 +169,14 @@ export function DocumentTypeRepository(db: Database.Database) {
   // 5. XÓA MỘT (Xóa mềm - Cập nhật deleted_at thành thời gian hiện tại)
   ipcMain.handle(IPC_CHANNELS.DOCUMENT_TYPES.DELETE_ONE, async (_, id: number) => {
     try {
+      const db = await getDb()
       const deletedAt = new Date().toISOString()
-      const stmt = db.prepare('UPDATE document_types SET deleted_at = ? WHERE id = ?')
-      const result = stmt.run(deletedAt, id)
+      const res = await db.query('UPDATE document_types SET deleted_at = $1 WHERE id = $2', [
+        deletedAt,
+        id
+      ])
 
-      return { success: result.changes > 0, id }
+      return { success: (res.affectedRows ?? 0) > 0, id }
     } catch (error) {
       console.error('Lỗi xóa mềm loại văn bản:', error)
       throw error
@@ -163,14 +190,14 @@ export function DocumentTypeRepository(db: Database.Database) {
         return { success: false, count: 0 }
       }
 
+      const db = await getDb()
       const deletedAt = new Date().toISOString()
-      const placeholders = ids.map(() => '?').join(', ')
-      const query = `UPDATE document_types SET deleted_at = ? WHERE id IN (${placeholders})`
+      const res = await db.query(
+        'UPDATE document_types SET deleted_at = $1 WHERE id = ANY($2::int[])',
+        [deletedAt, ids]
+      )
 
-      const stmt = db.prepare(query)
-      const result = stmt.run(deletedAt, ...ids)
-
-      return { success: true, count: result.changes }
+      return { success: true, count: res.affectedRows ?? 0 }
     } catch (error) {
       console.error('Lỗi xóa mềm nhiều loại văn bản:', error)
       throw error

@@ -25,7 +25,7 @@ import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { UpdateDocumentTypeDialog } from './update-document-type-dialog'
 import { DeleteAlertModal } from '@/components/ui/delete-alert-modal'
 import { toast } from 'sonner'
-import { DocumentTypeData } from 'src/shared/type'
+import { DocumentTypeData } from '@shared/type'
 import { DocumentTypeFormValues } from '@/schemas/document-type'
 
 export function DocumentType() {

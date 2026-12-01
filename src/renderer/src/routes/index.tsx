@@ -11,6 +11,7 @@ import { IncomingDocuments } from '@/pages/expertise/incoming-documents'
 import { OutgoingDocuments } from '@/pages/expertise/outgoing-documents'
 import { Requirement } from '@/pages/category/requirement'
 import { createHashRouter } from 'react-router-dom'
+import { Schedule } from '@/pages/schedule'
 
 export const routes = createHashRouter([
   {
@@ -35,6 +36,10 @@ export const routes = createHashRouter([
       {
         element: <OutgoingDocuments />,
         path: '/outgoing-documents'
+      },
+      {
+        element: <Schedule />,
+        path: '/schedules'
       },
 
       {

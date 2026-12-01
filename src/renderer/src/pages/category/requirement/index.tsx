@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { queryClient } from '@/lib/utils'
 import { RequirementFormValues } from '@/schemas/requirement'
-import { RequirementData } from 'src/shared/type'
+import { RequirementData } from '@shared/type'
 import { createColumnHelper } from '@tanstack/react-table'
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'

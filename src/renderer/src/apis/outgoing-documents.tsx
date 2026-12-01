@@ -1,6 +1,6 @@
 import { queryClient } from '@/lib/utils'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { DocumentListParams, OutgoingDocumentsData } from 'src/shared/type'
+import { DocumentListParams, OutgoingDocumentsData } from '@shared/type'
 
 export const outgoingDocumentsKeys = {
   all: ['outgoing-documents'] as const,

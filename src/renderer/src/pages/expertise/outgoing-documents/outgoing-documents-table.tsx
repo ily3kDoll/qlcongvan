@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/table'
 import { SearchableInputGroup, SearchableInputOption } from '@/components/ui/searchable-input-group'
 import { cn } from 'cn'
-import { OutgoingDocumentsData } from 'src/shared/type'
+import { OutgoingDocumentsData } from '@shared/type'
 import { getDocumentStatus } from './outgoing-documents-utils'
 
 export type EditableOutgoingDocument = OutgoingDocumentsData & { isNew?: boolean }

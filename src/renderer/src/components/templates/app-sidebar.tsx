@@ -77,6 +77,7 @@ export function AppSidebar(): React.JSX.Element {
           )
         })}
       </SidebarContent>
+      
     </Sidebar>
   )
 }

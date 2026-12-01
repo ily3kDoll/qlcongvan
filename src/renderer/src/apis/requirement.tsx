@@ -1,6 +1,6 @@
 import { queryClient } from '@/lib/utils'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { QueryPagination, RequirementData } from 'src/shared/type'
+import { QueryPagination, RequirementData } from '@shared/type'
 
 export const requirementKeys = {
   all: ['requirements'] as const,

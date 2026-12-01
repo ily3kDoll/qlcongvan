@@ -1,5 +1,5 @@
 import { ConfidentialityLevelsFormValues } from '@/schemas/confidentiality-levels'
-import { ConfidentialityLevelsData } from 'src/shared/type'
+import { ConfidentialityLevelsData } from '@shared/type'
 import { ConfidentialityLevelsFormModal } from './confidentiality-levels-form-modal'
 
 interface UpdateConfidentialityLevelsDialogProps {

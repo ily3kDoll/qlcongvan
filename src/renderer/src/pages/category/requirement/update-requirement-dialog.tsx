@@ -1,5 +1,5 @@
 import { RequirementFormValues } from '@/schemas/requirement'
-import { RequirementData } from 'src/shared/type'
+import { RequirementData } from '@shared/type'
 import { RequirementFormModal } from './requirement-form-modal'
 
 interface UpdateRequirementDialogProps {

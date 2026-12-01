@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { queryClient } from '@/lib/utils'
 import { UrgencyLevelsFormValues } from '@/schemas/urgency-levels'
-import { UrgencyLevelsData } from 'src/shared/type'
+import { UrgencyLevelsData } from '@shared/type'
 import { createColumnHelper } from '@tanstack/react-table'
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'

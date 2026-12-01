@@ -17,7 +17,7 @@ import {
   useUpdateIncomingDocument
 } from '@/apis/incoming-documents'
 import { toast } from 'sonner'
-import { IncomingDocumentsData } from 'src/shared/type'
+import { IncomingDocumentsData } from '@shared/type'
 import { SearchableInputGroup, SearchableInputOption } from '@/components/ui/searchable-input-group'
 import { usePartners } from '@/apis/partners'
 import { useDocumentTypes } from '@/apis/document-type'
@@ -29,6 +29,7 @@ import { usePeople } from '@/apis/people'
 import { cn } from 'cn'
 import { downloadDocx, type DocxField } from '@/lib/docx-export'
 import { toOptions } from '@/lib/options'
+import { toDateInputValue } from '@/lib/date'
 
 type EditableIncomingDocument = IncomingDocumentsData & { isNew?: boolean }
 type EditableField = keyof Omit<IncomingDocumentsData, 'id' | 'created_at'>
@@ -96,7 +97,7 @@ const createEmptyDocument = (soDen: number): EditableIncomingDocument => ({
   id: -Date.now(),
   isNew: true,
   so_den: soDen,
-  ngay_den: new Date().toISOString().slice(0, 10),
+  ngay_den: toDateInputValue(new Date()) ?? '',
   partner_id: null,
   so_ky_hieu_goc: '',
   ngay_van_ban: null,
@@ -229,6 +230,12 @@ export function IncomingDocuments() {
 
   const getDocumentWithDraft = (document: EditableIncomingDocument): EditableIncomingDocument => ({
     ...document,
+    ngay_den: toDateInputValue(new Date(document.ngay_den)),
+    ngay_van_ban: document.ngay_van_ban ? toDateInputValue(new Date(document.ngay_van_ban)) : '',
+    han_xu_ly: document.han_xu_ly ? toDateInputValue(new Date(document.han_xu_ly)) : '',
+    ngay_hoan_thanh: document.ngay_hoan_thanh
+      ? toDateInputValue(new Date(document.ngay_hoan_thanh))
+      : '',
     ...(document.id && !document.isNew ? drafts[document.id] : {})
   })
 
@@ -729,6 +736,7 @@ export function IncomingDocuments() {
               const row = getDocumentWithDraft(sourceRow)
               const status = getDocumentStatus(row)
               const isActiveEditingRow = row.id === activeEditingId
+
               return (
                 <TableRow
                   key={row.id}
@@ -764,7 +772,7 @@ export function IncomingDocuments() {
                       name={`incoming-${row.id}-ngay-den`}
                       type="date"
                       aria-label="Ngày đến"
-                      value={row.ngay_den ?? ''}
+                      value={toDateInputValue(new Date(row.ngay_den)) ?? ''}
                       onChange={(e) => handleChange(row.id, 'ngay_den', e.target.value)}
                       className={cn('w-27', fieldErrorClass(row.id, 'ngay_den'))}
                     />
