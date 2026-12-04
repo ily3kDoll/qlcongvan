@@ -15,15 +15,19 @@ export interface UrgencyLevelsFilter {
   value: string
 }
 
-export function useUrgencyLevels(params?: {
-  page?: number
-  limit?: number
-  filters?: UrgencyLevelsFilter[]
-}) {
+export function useUrgencyLevels(
+  params?: {
+    page?: number
+    limit?: number
+    filters?: UrgencyLevelsFilter[]
+  },
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: urgencyLevelsKeys.list(params),
     queryFn: () => window.api.urgencyLevels.getAll(params) as QueryPagination<UrgencyLevelsData>,
-    placeholderData: (previousData) => previousData
+    placeholderData: (previousData) => previousData,
+    enabled: options?.enabled ?? true
   })
 }
 

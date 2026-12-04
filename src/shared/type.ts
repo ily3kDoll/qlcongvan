@@ -78,10 +78,10 @@ export interface RequirementData extends RequirementFormValues {
 
 export interface IncomingDocumentsData extends IncomingDocumentsFormValues {
   id?: number
-  created_at?: string
+  created_at?: string | null
 }
 
 export interface OutgoingDocumentsData extends OutgoingDocumentsFormValues {
   id?: number
-  created_at?: string
+  created_at?: string | null
 }

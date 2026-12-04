@@ -18,16 +18,20 @@ export interface DeliveryMethodsFilter {
   value: string
 }
 
-export function useDeliveryMethods(params?: {
-  page?: number
-  limit?: number
-  filters?: DeliveryMethodsFilter[]
-}) {
+export function useDeliveryMethods(
+  params?: {
+    page?: number
+    limit?: number
+    filters?: DeliveryMethodsFilter[]
+  },
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: deliveryMethodsKeys.list(params),
     queryFn: () =>
       window.api.deliveryMethods.getAll(params) as QueryPagination<DeliveryMethodsData>,
-    placeholderData: (previousData) => previousData
+    placeholderData: (previousData) => previousData,
+    enabled: options?.enabled ?? true
   })
 }
 

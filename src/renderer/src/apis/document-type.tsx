@@ -16,15 +16,19 @@ export interface DocumentTypeFilter {
   value: string
 }
 
-export function useDocumentTypes(params?: {
-  page?: number
-  limit?: number
-  filters?: DocumentTypeFilter[]
-}) {
+export function useDocumentTypes(
+  params?: {
+    page?: number
+    limit?: number
+    filters?: DocumentTypeFilter[]
+  },
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: documentTypeKeys.list(params),
     queryFn: () => window.api.documentTypes.getAll(params) as QueryPagination<DocumentTypeData>,
-    placeholderData: (previousData) => previousData
+    placeholderData: (previousData) => previousData,
+    enabled: options?.enabled ?? true
   })
 }
 

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { JSX } from 'react'
 import { Download, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -11,8 +12,15 @@ import {
   TableHeader,
   TableRow
 } from '@/components/ui/table'
-import { SearchableInputGroup, SearchableInputOption } from '@/components/ui/searchable-input-group'
-import { cn } from 'cn'
+import {
+  ConfidentialityQuickFillInput,
+  DeliveryMethodQuickFillInput,
+  DepartmentQuickFillInput,
+  DocumentTypeQuickFillInput,
+  PeopleQuickFillInput,
+  UrgencyQuickFillInput
+} from '@/components/catalog-quick-fill-input'
+import { cn } from '@/lib/utils'
 import { OutgoingDocumentsData } from '@shared/type'
 import { getDocumentStatus } from './outgoing-documents-utils'
 
@@ -20,21 +28,11 @@ export type EditableOutgoingDocument = OutgoingDocumentsData & { isNew?: boolean
 export type EditableField = keyof Omit<OutgoingDocumentsData, 'id' | 'created_at'>
 export type ValidationErrors = Record<number, Partial<Record<EditableField, string>>>
 
-export type OutgoingDocumentOptions = {
-  documentTypes: SearchableInputOption[]
-  urgencyLevels: SearchableInputOption[]
-  confidentialityLevels: SearchableInputOption[]
-  deliveryMethods: SearchableInputOption[]
-  departments: SearchableInputOption[]
-  people: SearchableInputOption[]
-}
-
 type OutgoingDocumentsTableProps = {
   documents: EditableOutgoingDocument[]
   drafts: Record<number, Partial<OutgoingDocumentsData>>
-  options: OutgoingDocumentOptions
+  activeEditingId: number | null
   validationErrors: ValidationErrors
-  isSaving: boolean
   isLoading: boolean
   isError: boolean
   getDocumentWithDraft: (document: EditableOutgoingDocument) => EditableOutgoingDocument
@@ -43,65 +41,65 @@ type OutgoingDocumentsTableProps = {
   onDownloadWord: (document: EditableOutgoingDocument) => void
 }
 
-const numericFields: Array<EditableField> = [
-  'so_di',
-  'type_id',
-  'department_id',
-  'nguoi_ky_id',
-  'urgency_id',
-  'confidentiality_id',
-  'delivery_id',
-  'so_ban'
-]
-
-function fieldErrorClass(
-  validationErrors: ValidationErrors,
-  rowId: number | undefined,
-  field: EditableField
-): string {
-  return rowId !== undefined && validationErrors[rowId]?.[field]
-    ? 'border-destructive ring-1 ring-destructive/20'
-    : ''
-}
+const numericFields = new Set<EditableField>(['so_di', 'so_ban'])
 
 function parseValue(field: EditableField, value: string): string | null | number {
-  if (!numericFields.includes(field)) return value
+  if (!numericFields.has(field)) return value
   if (value === '') return null
   const parsedValue = Number(value)
   return Number.isNaN(parsedValue) ? null : parsedValue
 }
 
-function DocumentTableRow({
+interface DocumentTableRowProps {
+  row: EditableOutgoingDocument
+  hasDraft: boolean
+  isActiveEditing: boolean
+  rowErrors?: Partial<Record<EditableField, string>>
+  onChange: (id: number | undefined, field: EditableField, value: string | null | number) => void
+  onCancel: (id: number | undefined) => void
+  onDownloadWord: (document: EditableOutgoingDocument) => void
+}
+
+const DocumentTableRow = memo(function DocumentTableRow({
   row,
-  drafts,
-  options,
-  validationErrors,
-  isSaving,
-  isError,
+  hasDraft,
+  isActiveEditing,
+  rowErrors,
   onChange,
   onCancel,
   onDownloadWord
-}: Omit<OutgoingDocumentsTableProps, 'documents' | 'isLoading' | 'getDocumentWithDraft'> & {
-  row: EditableOutgoingDocument
-}): JSX.Element {
+}: DocumentTableRowProps): JSX.Element {
   const status = getDocumentStatus(row)
-  const pending = row.isNew || Boolean(row.id && drafts[row.id])
-  const input = (
+  const pending = Boolean(row.isNew || hasDraft)
+  const fieldErrorClass = (field: EditableField): string =>
+    rowErrors?.[field] ? 'border-destructive ring-1 ring-destructive/20' : ''
+
+  const renderInput = (
     field: EditableField,
     label: string,
-    value: string | number | null | undefined
+    value: string | number | null | undefined,
+    type: 'text' | 'number' = 'text'
   ): JSX.Element => (
     <Input
       aria-label={label}
+      type={type}
       value={value ?? ''}
       onChange={(event) => onChange(row.id, field, parseValue(field, event.target.value))}
-      className={fieldErrorClass(validationErrors, row.id, field)}
+      className={fieldErrorClass(field)}
     />
   )
 
   return (
-    <TableRow className={cn(row.isNew ? 'bg-amber-50/40' : 'hover:bg-slate-50/50')}>
-      <TableCell>{input('so_di', 'Số đi', row.so_di)}</TableCell>
+    <TableRow
+      className={cn(
+        isActiveEditing
+          ? 'bg-blue-50/70 hover:bg-blue-50'
+          : row.isNew
+            ? 'bg-amber-50/40 hover:bg-amber-50/60'
+            : 'hover:bg-slate-50/50'
+      )}
+    >
+      <TableCell>{renderInput('so_di', 'Số đi', row.so_di, 'number')}</TableCell>
       <TableCell>
         <Input
           aria-label="Số, ký hiệu"
@@ -109,7 +107,7 @@ function DocumentTableRow({
           maxLength={100}
           onChange={(event) => onChange(row.id, 'so_ky_hieu', event.target.value)}
           placeholder="Ví dụ: 12/CV-UBND…"
-          className={fieldErrorClass(validationErrors, row.id, 'so_ky_hieu')}
+          className={fieldErrorClass('so_ky_hieu')}
         />
       </TableCell>
       <TableCell className="border-r">
@@ -125,19 +123,18 @@ function DocumentTableRow({
           aria-label="Ngày ban hành"
           type="date"
           value={row.ngay_ban_hanh ?? ''}
-          onChange={(event) => onChange(row.id, 'ngay_ban_hanh', event.target.value)}
-          className={cn('w-27', fieldErrorClass(validationErrors, row.id, 'ngay_ban_hanh'))}
+          onChange={(event) => onChange(row.id, 'ngay_ban_hanh', event.target.value || null)}
+          className={cn('w-34', fieldErrorClass('ngay_ban_hanh'))}
         />
       </TableCell>
       <TableCell>
-        <SearchableInputGroup
-          id={`type_id-${row.id}`}
+        <DocumentTypeQuickFillInput
+          id={`outgoing-${row.id}-loai-van-ban`}
           aria-label="Loại văn bản"
-          options={options.documentTypes}
-          value={row.type_id}
-          onValueChange={(value) => onChange(row.id, 'type_id', value)}
-          loading={isSaving}
-          error={isError || Boolean(row.id !== undefined && validationErrors[row.id]?.type_id)}
+          value={row.loai_van_ban ?? ''}
+          onValueChange={(value) => onChange(row.id, 'loai_van_ban', value)}
+          placeholder="Loại văn bản…"
+          invalid={Boolean(rowErrors?.loai_van_ban)}
         />
       </TableCell>
       <TableCell>
@@ -146,68 +143,59 @@ function DocumentTableRow({
           value={row.trich_yeu ?? ''}
           onChange={(event) => onChange(row.id, 'trich_yeu', event.target.value)}
           placeholder="Nhập trích yếu…"
-          className={fieldErrorClass(validationErrors, row.id, 'trich_yeu')}
+          className={fieldErrorClass('trich_yeu')}
         />
       </TableCell>
       <TableCell>
-        <SearchableInputGroup
-          id={`department_id-${row.id}`}
+        <DepartmentQuickFillInput
+          id={`outgoing-${row.id}-don-vi-chu-tri`}
           aria-label="Đơn vị soạn thảo"
-          options={options.departments}
-          value={row.department_id ?? null}
-          onValueChange={(value) => onChange(row.id, 'department_id', value)}
-          loading={isSaving}
-          error={
-            isError || Boolean(row.id !== undefined && validationErrors[row.id]?.department_id)
-          }
+          value={row.don_vi_chu_tri ?? ''}
+          onValueChange={(value) => onChange(row.id, 'don_vi_chu_tri', value)}
+          placeholder="Đơn vị soạn thảo…"
+          invalid={Boolean(rowErrors?.don_vi_chu_tri)}
         />
       </TableCell>
       <TableCell>
-        <SearchableInputGroup
-          id={`nguoi_ky_id-${row.id}`}
+        <PeopleQuickFillInput
+          id={`outgoing-${row.id}-nguoi-ky`}
           aria-label="Người ký"
-          options={options.people}
-          value={row.nguoi_ky_id ?? null}
-          onValueChange={(value) => onChange(row.id, 'nguoi_ky_id', value)}
-          loading={isSaving}
-          error={isError || Boolean(row.id !== undefined && validationErrors[row.id]?.nguoi_ky_id)}
+          value={row.nguoi_ky ?? ''}
+          onValueChange={(value) => onChange(row.id, 'nguoi_ky', value)}
+          placeholder="Người ký…"
+          invalid={Boolean(rowErrors?.nguoi_ky)}
         />
       </TableCell>
-      <TableCell>{input('kinh_gui', 'Kính gửi', row.kinh_gui)}</TableCell>
-      <TableCell>{input('noi_nhan', 'Nơi nhận', row.noi_nhan)}</TableCell>
+      <TableCell>{renderInput('kinh_gui', 'Kính gửi', row.kinh_gui)}</TableCell>
+      <TableCell>{renderInput('noi_nhan', 'Nơi nhận', row.noi_nhan)}</TableCell>
       <TableCell>
-        <SearchableInputGroup
-          id={`urgency_id-${row.id}`}
+        <UrgencyQuickFillInput
+          id={`outgoing-${row.id}-do-khan`}
           aria-label="Độ khẩn"
-          options={options.urgencyLevels}
-          value={row.urgency_id ?? null}
-          onValueChange={(value) => onChange(row.id, 'urgency_id', value)}
-          loading={isSaving}
-          error={isError || Boolean(row.id !== undefined && validationErrors[row.id]?.urgency_id)}
+          value={row.do_khan ?? ''}
+          onValueChange={(value) => onChange(row.id, 'do_khan', value)}
+          placeholder="Độ khẩn…"
+          invalid={Boolean(rowErrors?.do_khan)}
         />
       </TableCell>
       <TableCell>
-        <SearchableInputGroup
-          id={`confidentiality_id-${row.id}`}
+        <ConfidentialityQuickFillInput
+          id={`outgoing-${row.id}-do-mat`}
           aria-label="Độ mật"
-          options={options.confidentialityLevels}
-          value={row.confidentiality_id ?? null}
-          onValueChange={(value) => onChange(row.id, 'confidentiality_id', value)}
-          loading={isSaving}
-          error={
-            isError || Boolean(row.id !== undefined && validationErrors[row.id]?.confidentiality_id)
-          }
+          value={row.do_mat ?? ''}
+          onValueChange={(value) => onChange(row.id, 'do_mat', value)}
+          placeholder="Độ mật…"
+          invalid={Boolean(rowErrors?.do_mat)}
         />
       </TableCell>
       <TableCell>
-        <SearchableInputGroup
-          id={`delivery_id-${row.id}`}
+        <DeliveryMethodQuickFillInput
+          id={`outgoing-${row.id}-hinh-thuc-gui`}
           aria-label="Phương thức gửi"
-          options={options.deliveryMethods}
-          value={row.delivery_id ?? null}
-          onValueChange={(value) => onChange(row.id, 'delivery_id', value)}
-          loading={isSaving}
-          error={isError || Boolean(row.id !== undefined && validationErrors[row.id]?.delivery_id)}
+          value={row.hinh_thuc_gui ?? ''}
+          onValueChange={(value) => onChange(row.id, 'hinh_thuc_gui', value)}
+          placeholder="Phương thức gửi…"
+          invalid={Boolean(rowErrors?.hinh_thuc_gui)}
         />
       </TableCell>
       <TableCell>
@@ -215,49 +203,63 @@ function DocumentTableRow({
           aria-label="Ngày gửi"
           type="date"
           value={row.ngay_gui ?? ''}
-          onChange={(event) => onChange(row.id, 'ngay_gui', event.target.value)}
-          className="w-27"
+          onChange={(event) => onChange(row.id, 'ngay_gui', event.target.value || null)}
+          className={cn('w-34', fieldErrorClass('ngay_gui'))}
         />
       </TableCell>
-      <TableCell>{input('so_ban', 'Số bản', row.so_ban)}</TableCell>
-      <TableCell>{input('link_file', 'File đính kèm', row.link_file)}</TableCell>
-      <TableCell>{input('ghi_chu', 'Ghi chú', row.ghi_chu)}</TableCell>
+      <TableCell>{renderInput('so_ban', 'Số bản', row.so_ban, 'number')}</TableCell>
+      <TableCell>{renderInput('link_file', 'File đính kèm', row.link_file)}</TableCell>
+      <TableCell>{renderInput('ghi_chu', 'Ghi chú', row.ghi_chu)}</TableCell>
       <TableCell className="text-center">
         <div className="flex flex-wrap items-center justify-center gap-1">
-          {!row.isNew && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="gap-1 px-2"
-              onClick={() => onDownloadWord(row)}
-            >
-              <Download aria-hidden="true" className="h-3.5 w-3.5" />
+          {!row.isNew ? (
+            <Button size="sm" variant="outline" onClick={() => onDownloadWord(row)}>
+              <Download data-icon="inline-start" aria-hidden="true" />
               Tải xuống
             </Button>
-          )}
-          {pending && (
+          ) : null}
+          {pending ? (
             <Button
               size="sm"
               variant="ghost"
-              aria-label={`Hủy thay đổi văn bản số ${row.so_di}`}
-              className="px-2"
+              aria-label={`Hủy thay đổi văn bản số ${row.so_di ?? ''}`}
               onClick={() => onCancel(row.id)}
             >
-              <X aria-hidden="true" className="h-3.5 w-3.5" />
+              <X aria-hidden="true" />
             </Button>
-          )}
+          ) : null}
         </div>
       </TableCell>
     </TableRow>
   )
-}
+})
+
+const TABLE_HEADINGS = [
+  'Số đi',
+  'Số, ký hiệu',
+  'Tình trạng',
+  'Ngày ban hành',
+  'Loại văn bản',
+  'Trích yếu',
+  'Đơn vị soạn thảo',
+  'Người ký',
+  'Kính gửi',
+  'Nơi nhận',
+  'Độ khẩn',
+  'Độ mật',
+  'Phương thức gửi',
+  'Ngày gửi',
+  'Số bản',
+  'File đính kèm',
+  'Ghi chú',
+  'Thao tác'
+]
 
 export function OutgoingDocumentsTable({
   documents,
   drafts,
-  options,
+  activeEditingId,
   validationErrors,
-  isSaving,
   isLoading,
   isError,
   getDocumentWithDraft,
@@ -267,7 +269,7 @@ export function OutgoingDocumentsTable({
 }: OutgoingDocumentsTableProps): JSX.Element {
   return (
     <div className="overflow-x-auto rounded-lg border" aria-busy={isLoading}>
-      <Table className="min-w-[1800px]">
+      <Table className="min-w-[2000px]">
         <caption className="sr-only">Danh sách công văn đi</caption>
         <TableHeader>
           <TableRow className="bg-slate-50 hover:bg-slate-50">
@@ -288,27 +290,8 @@ export function OutgoingDocumentsTable({
             </TableHead>
           </TableRow>
           <TableRow className="bg-slate-50/80">
-            {[
-              'Số đi',
-              'Số, ký hiệu',
-              'Tình trạng',
-              'Ngày ban hành',
-              'Loại văn bản',
-              'Trích yếu',
-              'Đơn vị soạn thảo',
-              'Người ký',
-              'Kính gửi',
-              'Nơi nhận',
-              'Độ khẩn',
-              'Độ mật',
-              'Phương thức gửi',
-              'Ngày gửi',
-              'Số bản',
-              'File đính kèm',
-              'Ghi chú',
-              'Thao tác'
-            ].map((heading) => (
-              <TableHead key={heading} className="min-w-28 font-medium">
+            {TABLE_HEADINGS.map((heading) => (
+              <TableHead key={heading} className="min-w-36 font-medium">
                 {heading}
               </TableHead>
             ))}
@@ -334,20 +317,22 @@ export function OutgoingDocumentsTable({
               </TableCell>
             </TableRow>
           ) : (
-            documents.map((sourceRow) => (
-              <DocumentTableRow
-                key={sourceRow.id}
-                row={getDocumentWithDraft(sourceRow)}
-                drafts={drafts}
-                options={options}
-                validationErrors={validationErrors}
-                isSaving={isSaving}
-                isError={isError}
-                onChange={onChange}
-                onCancel={onCancel}
-                onDownloadWord={onDownloadWord}
-              />
-            ))
+            documents.map((sourceRow) => {
+              const row = getDocumentWithDraft(sourceRow)
+              const rowId = row.id
+              return (
+                <DocumentTableRow
+                  key={rowId}
+                  row={row}
+                  hasDraft={Boolean(rowId && drafts[rowId])}
+                  isActiveEditing={rowId === activeEditingId}
+                  rowErrors={rowId !== undefined ? validationErrors[rowId] : undefined}
+                  onChange={onChange}
+                  onCancel={onCancel}
+                  onDownloadWord={onDownloadWord}
+                />
+              )
+            })
           )}
         </TableBody>
       </Table>

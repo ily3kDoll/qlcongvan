@@ -14,15 +14,19 @@ export const requirementKeys = {
   detail: (id: number) => [...requirementKeys.details(), id] as const
 }
 
-export function useRequirements(params?: {
-  page?: number
-  limit?: number
-  filters?: Array<{ field: string; value: string }>
-}) {
+export function useRequirements(
+  params?: {
+    page?: number
+    limit?: number
+    filters?: Array<{ field: string; value: string }>
+  },
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: requirementKeys.list(params),
     queryFn: () => window.api.requirements.getAll(params) as QueryPagination<RequirementData>,
-    placeholderData: (previousData) => previousData
+    placeholderData: (previousData) => previousData,
+    enabled: options?.enabled ?? true
   })
 }
 

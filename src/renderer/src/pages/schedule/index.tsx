@@ -14,27 +14,20 @@ import {
 } from '@fullcalendar/core/index.js'
 import { useIncomingDocuments } from '@/apis/incoming-documents'
 import { useOutgoingDocuments } from '@/apis/outgoing-documents'
-
+import { useDepartments } from '@/apis/department'
 import { DocumentListParams, IncomingDocumentsData, OutgoingDocumentsData } from '@shared/type'
-import { cn } from 'cn'
-import { formatDate } from '@/lib/date'
+import { cn } from '@/lib/utils'
+import { formatDate, getDaysDiffFromToday, toDateInputValue } from '@/lib/date'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
-import { useDepartments } from '@/apis/department'
 import { IncomingDocumentFormModal } from './incoming-document-edit-form'
 import { OutgoingDocumentFormModal } from './outgoing-document-form-modal'
 
@@ -58,11 +51,11 @@ interface ScheduleEventExtendedProps {
   status: DocumentStatusInfo
   rawDoc: IncomingDocumentsData | OutgoingDocumentsData
   // Incoming
-  so_den?: number
+  so_den?: number | null
   han_xu_ly?: string | Date | null
   ngay_hoan_thanh?: string | Date | null
   // Outgoing
-  so_di?: number
+  so_di?: number | null
   so_ky_hieu?: string | null
   noi_nhan?: string | null
   ngay_gui?: string | Date | null
@@ -91,7 +84,7 @@ const CURRENT_YEAR = new Date().getFullYear()
 const YEARS = Array.from({ length: 8 }, (_, idx) => String(CURRENT_YEAR - 5 + idx))
 
 const getIncomingDocumentStatus = (doc: Partial<IncomingDocumentsData>): DocumentStatusInfo => {
-  if (!doc.department_id && !doc.people_id) {
+  if (!doc.don_vi_chu_tri?.trim() && !doc.nguoi_xu_ly?.trim()) {
     return {
       key: 'unassigned',
       label: 'Chưa giao',
@@ -107,21 +100,14 @@ const getIncomingDocumentStatus = (doc: Partial<IncomingDocumentsData>): Documen
     }
   }
 
-  if (!doc.han_xu_ly) {
+  const diffDays = getDaysDiffFromToday(doc.han_xu_ly)
+  if (diffDays === null) {
     return {
       key: 'in_progress',
       label: 'Đang xử lý',
       eventClassName: INCOMING_STATUS_STYLE_MAP.in_progress
     }
   }
-
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-
-  const deadline = new Date(doc.han_xu_ly)
-  deadline.setHours(0, 0, 0, 0)
-
-  const diffDays = Math.ceil((deadline.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
 
   if (diffDays < 0) {
     return {
@@ -170,6 +156,32 @@ const getOutgoingDocumentStatus = (doc: Partial<OutgoingDocumentsData>): Documen
   }
 }
 
+const buildScheduleParams = (
+  dateField: 'ngay_den' | 'ngay_ban_hanh',
+  selectedYear: string,
+  selectedMonth: string,
+  selectedDepartment: string
+): DocumentListParams => {
+  const filters: Array<{ field: string; value: string }> = []
+
+  if (selectedYear !== 'all') {
+    filters.push({ field: `${dateField}_year`, value: selectedYear })
+  }
+
+  if (selectedMonth !== 'all') {
+    filters.push({ field: `${dateField}_month`, value: selectedMonth })
+  }
+
+  if (selectedDepartment !== 'all') {
+    filters.push({ field: 'don_vi_chu_tri', value: selectedDepartment })
+  }
+
+  return {
+    limit: 500,
+    filters: filters.length > 0 ? filters : undefined
+  }
+}
+
 export function Schedule(): React.JSX.Element {
   const calendarRef = useRef<FullCalendar>(null)
   const [, setCalendarTitle] = useState<string>('')
@@ -178,7 +190,7 @@ export function Schedule(): React.JSX.Element {
   const [docType, setDocType] = useState<DocumentCategory>('incoming')
   const [selectedMonth, setSelectedMonth] = useState<string>('all')
   const [selectedYear, setSelectedYear] = useState<string>(String(CURRENT_YEAR))
-  const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('all')
+  const [selectedDepartment, setSelectedDepartment] = useState<string>('all')
 
   // State cho Dialog chi tiết / chỉnh sửa
   const [selectedDoc, setSelectedDoc] = useState<SelectedCalendarDocument | null>(null)
@@ -186,35 +198,14 @@ export function Schedule(): React.JSX.Element {
   const { data: departmentsRes } = useDepartments({ page: 1, limit: 1000 })
   const departments = departmentsRes?.data ?? []
 
-  const buildParams = (dateField: 'ngay_den' | 'ngay_ban_hanh'): DocumentListParams => {
-    const filters: Array<{ field: string; value: string }> = []
-
-    if (selectedYear !== 'all') {
-      filters.push({ field: `${dateField}_year`, value: selectedYear })
-    }
-
-    if (selectedMonth !== 'all') {
-      filters.push({ field: `${dateField}_month`, value: selectedMonth })
-    }
-
-    if (selectedDepartmentId !== 'all') {
-      filters.push({ field: 'department_id', value: selectedDepartmentId })
-    }
-
-    return {
-      limit: 500,
-      filters: filters.length > 0 ? filters : undefined
-    }
-  }
-
   const incomingParams = useMemo(
-    () => buildParams('ngay_den'),
-    [selectedYear, selectedMonth, selectedDepartmentId]
+    () => buildScheduleParams('ngay_den', selectedYear, selectedMonth, selectedDepartment),
+    [selectedYear, selectedMonth, selectedDepartment]
   )
 
   const outgoingParams = useMemo(
-    () => buildParams('ngay_ban_hanh'),
-    [selectedYear, selectedMonth, selectedDepartmentId]
+    () => buildScheduleParams('ngay_ban_hanh', selectedYear, selectedMonth, selectedDepartment),
+    [selectedYear, selectedMonth, selectedDepartment]
   )
 
   const { data: incomingDocuments } = useIncomingDocuments(incomingParams)
@@ -241,8 +232,11 @@ export function Schedule(): React.JSX.Element {
           const status = getIncomingDocumentStatus(indoc)
           return {
             id: `incoming-${indoc.id}`,
-            title: indoc.trich_yeu?.trim() || indoc.so_ky_hieu_goc || `Số đến #${indoc.so_den}`,
-            start: indoc.ngay_den,
+            title:
+              indoc.trich_yeu?.trim() ||
+              indoc.so_ky_hieu_goc?.trim() ||
+              (indoc.so_den != null ? `Số đến #${indoc.so_den}` : `Văn bản #${indoc.id}`),
+            start: toDateInputValue(indoc.ngay_den),
             allDay: true,
             extendedProps: {
               docType: 'incoming',
@@ -263,8 +257,11 @@ export function Schedule(): React.JSX.Element {
         const status = getOutgoingDocumentStatus(outdoc)
         return {
           id: `outgoing-${outdoc.id}`,
-          title: outdoc.trich_yeu?.trim() || outdoc.so_ky_hieu || `Số đi #${outdoc.so_di}`,
-          start: outdoc.ngay_ban_hanh,
+          title:
+            outdoc.trich_yeu?.trim() ||
+            outdoc.so_ky_hieu?.trim() ||
+            (outdoc.so_di != null ? `Số đi #${outdoc.so_di}` : `Văn bản #${outdoc.id}`),
+          start: toDateInputValue(outdoc.ngay_ban_hanh),
           allDay: true,
           extendedProps: {
             docType: 'outgoing',
@@ -282,7 +279,7 @@ export function Schedule(): React.JSX.Element {
   const handleResetFilters = (): void => {
     setSelectedMonth('all')
     setSelectedYear(String(CURRENT_YEAR))
-    setSelectedDepartmentId('all')
+    setSelectedDepartment('all')
   }
 
   const handleEventClick = (info: EventClickArg): void => {
@@ -313,7 +310,7 @@ export function Schedule(): React.JSX.Element {
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-4">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
       {/* Thanh bộ lọc */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3">
         <Tabs value={docType} onValueChange={(value) => setDocType(value as DocumentCategory)}>
@@ -329,12 +326,14 @@ export function Schedule(): React.JSX.Element {
               <SelectValue placeholder="Chọn tháng" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Tất cả tháng</SelectItem>
-              {MONTHS.map((m) => (
-                <SelectItem key={m.value} value={m.value}>
-                  {m.label}
-                </SelectItem>
-              ))}
+              <SelectGroup>
+                <SelectItem value="all">Tất cả tháng</SelectItem>
+                {MONTHS.map((m) => (
+                  <SelectItem key={m.value} value={m.value}>
+                    {m.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             </SelectContent>
           </Select>
 
@@ -343,26 +342,30 @@ export function Schedule(): React.JSX.Element {
               <SelectValue placeholder="Chọn năm" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Tất cả năm</SelectItem>
-              {YEARS.map((year) => (
-                <SelectItem key={year} value={year}>
-                  Năm {year}
-                </SelectItem>
-              ))}
+              <SelectGroup>
+                <SelectItem value="all">Tất cả năm</SelectItem>
+                {YEARS.map((year) => (
+                  <SelectItem key={year} value={year}>
+                    Năm {year}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             </SelectContent>
           </Select>
 
-          <Select value={selectedDepartmentId} onValueChange={setSelectedDepartmentId}>
+          <Select value={selectedDepartment} onValueChange={setSelectedDepartment}>
             <SelectTrigger className="w-[210px]">
               <SelectValue placeholder="Đơn vị chủ trì" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Tất cả đơn vị</SelectItem>
-              {departments.map((dept) => (
-                <SelectItem key={dept.id} value={String(dept.id)}>
-                  {dept.ten_don_vi}
-                </SelectItem>
-              ))}
+              <SelectGroup>
+                <SelectItem value="all">Tất cả đơn vị</SelectItem>
+                {departments.map((dept) => (
+                  <SelectItem key={dept.id} value={dept.ten_don_vi}>
+                    {dept.ten_don_vi}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             </SelectContent>
           </Select>
 
@@ -376,38 +379,38 @@ export function Schedule(): React.JSX.Element {
       {docType === 'incoming' ? (
         <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-slate-600" />
+            <span className="size-2.5 rounded-full bg-slate-600" />
             Chưa giao
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-blue-600" />
+            <span className="size-2.5 rounded-full bg-blue-600" />
             Đang xử lý
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-amber-600" />
+            <span className="size-2.5 rounded-full bg-amber-600" />
             Sắp tới hạn
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-red-600" />
+            <span className="size-2.5 rounded-full bg-red-600" />
             Quá hạn
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+            <span className="size-2.5 rounded-full bg-emerald-600" />
             Đã xong
           </span>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full border border-slate-300 bg-slate-100" />
+            <span className="size-2.5 rounded-full border border-slate-300 bg-slate-100" />
             Chưa cấp số
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full border border-amber-300 bg-amber-50" />
+            <span className="size-2.5 rounded-full border border-amber-300 bg-amber-50" />
             Chưa gửi
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full border border-emerald-300 bg-emerald-50" />
+            <span className="size-2.5 rounded-full border border-emerald-300 bg-emerald-50" />
             Đã gửi
           </span>
         </div>
@@ -461,7 +464,7 @@ export function Schedule(): React.JSX.Element {
           if (props.docType === 'outgoing') {
             const prefix = props.so_ky_hieu?.trim()
               ? props.so_ky_hieu
-              : props.so_di
+              : props.so_di != null
                 ? `#${props.so_di}`
                 : ''
 
@@ -482,7 +485,9 @@ export function Schedule(): React.JSX.Element {
                 </div>
                 <div className="flex items-center justify-between gap-1 text-[11px] opacity-90">
                   <span className="truncate">{status?.label}</span>
-                  {props.noi_nhan && <span className="max-w-[55%] truncate">{props.noi_nhan}</span>}
+                  {props.noi_nhan ? (
+                    <span className="max-w-[55%] truncate">{props.noi_nhan}</span>
+                  ) : null}
                 </div>
               </div>
             )
@@ -501,13 +506,15 @@ export function Schedule(): React.JSX.Element {
             >
               <div className="flex items-center justify-between gap-1 font-medium">
                 <span className="truncate">
-                  {props.so_den ? `#${props.so_den} ` : ''}
+                  {props.so_den != null ? `#${props.so_den} ` : ''}
                   {arg.event.title}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-1 text-[11px] opacity-90">
                 <span className="truncate">{status?.label}</span>
-                {formattedHanXuLy && <span className="shrink-0">Hạn: {formattedHanXuLy}</span>}
+                {formattedHanXuLy ? (
+                  <span className="shrink-0">Hạn: {formattedHanXuLy}</span>
+                ) : null}
               </div>
             </div>
           )
@@ -515,47 +522,21 @@ export function Schedule(): React.JSX.Element {
       />
 
       {/* Dialog chi tiết & chỉnh sửa văn bản */}
-      <Dialog
-        open={Boolean(selectedDoc)}
+      <IncomingDocumentFormModal
+        open={selectedDoc?.docType === 'incoming'}
         onOpenChange={(open) => {
           if (!open) setSelectedDoc(null)
         }}
-      >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>
-              {selectedDoc?.docType === 'incoming'
-                ? `Chi tiết văn bản đến #${selectedDoc.document.so_den}`
-                : selectedDoc?.docType === 'outgoing'
-                  ? `Chi tiết văn bản đi #${selectedDoc.document.so_di}`
-                  : ''}
-            </DialogTitle>
-            <DialogDescription>
-              Chỉnh sửa thông tin văn bản và nhấn Lưu thay đổi để cập nhật.
-            </DialogDescription>
-          </DialogHeader>
+        document={selectedDoc?.docType === 'incoming' ? selectedDoc.document : null}
+      />
 
-          {selectedDoc?.docType === 'incoming' && (
-            <IncomingDocumentFormModal
-              open={selectedDoc?.docType === 'incoming'}
-              onOpenChange={(open) => {
-                if (!open) setSelectedDoc(null)
-              }}
-              document={selectedDoc?.docType === 'incoming' ? selectedDoc.document : null}
-            />
-          )}
-
-          {selectedDoc?.docType === 'outgoing' && (
-            <OutgoingDocumentFormModal
-              open={selectedDoc?.docType === 'outgoing'}
-              onOpenChange={(open) => {
-                if (!open) setSelectedDoc(null)
-              }}
-              document={selectedDoc?.docType === 'outgoing' ? selectedDoc.document : null}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <OutgoingDocumentFormModal
+        open={selectedDoc?.docType === 'outgoing'}
+        onOpenChange={(open) => {
+          if (!open) setSelectedDoc(null)
+        }}
+        document={selectedDoc?.docType === 'outgoing' ? selectedDoc.document : null}
+      />
     </div>
   )
 }

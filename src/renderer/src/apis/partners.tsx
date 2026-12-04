@@ -14,15 +14,19 @@ export const partnersKeys = {
   detail: (id: number) => [...partnersKeys.details(), id] as const
 }
 
-export function usePartners(params?: {
-  page?: number
-  limit?: number
-  filters?: Array<{ field: string; value: string }>
-}) {
+export function usePartners(
+  params?: {
+    page?: number
+    limit?: number
+    filters?: Array<{ field: string; value: string }>
+  },
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: partnersKeys.list(params),
     queryFn: () => window.api.partners.getAll(params) as QueryPagination<PartnersData>,
-    placeholderData: (previousData) => previousData
+    placeholderData: (previousData) => previousData,
+    enabled: options?.enabled ?? true
   })
 }
 

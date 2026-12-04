@@ -16,16 +16,20 @@ export interface ConfidentialityLevelsFilter {
   value: string
 }
 
-export function useConfidentialityLevels(params?: {
-  page?: number
-  limit?: number
-  filters?: ConfidentialityLevelsFilter[]
-}) {
+export function useConfidentialityLevels(
+  params?: {
+    page?: number
+    limit?: number
+    filters?: ConfidentialityLevelsFilter[]
+  },
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: confidentialityLevelsKeys.list(params),
     queryFn: () =>
       window.api.confidentialityLevels.getAll(params) as QueryPagination<ConfidentialityLevelsData>,
-    placeholderData: (previousData) => previousData
+    placeholderData: (previousData) => previousData,
+    enabled: options?.enabled ?? true
   })
 }
 

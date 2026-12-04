@@ -17,15 +17,19 @@ export interface DepartmentFilter {
   value: string
 }
 
-export function useDepartments(params?: {
-  page?: number
-  limit?: number
-  filters?: DepartmentFilter[]
-}) {
+export function useDepartments(
+  params?: {
+    page?: number
+    limit?: number
+    filters?: DepartmentFilter[]
+  },
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: departmentKeys.list(params),
     queryFn: () => window.api.departments.getAll(params) as QueryPagination<DepartmentData>,
-    placeholderData: (previousData) => previousData
+    placeholderData: (previousData) => previousData,
+    enabled: options?.enabled ?? true
   })
 }
 

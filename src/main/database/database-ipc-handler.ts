@@ -38,7 +38,9 @@ export function registerDatabaseIpcHandlers(): void {
   // 2. Xuất file backup dữ liệu
   ipcMain.handle('db:export-data', async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender)
-    const defaultName = `backup-vanban-${new Date().toISOString().slice(0, 10)}.tar.gz`
+    const now = new Date()
+    const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const defaultName = `backup-vanban-${localDate}.tar.gz`
 
     const { canceled, filePath } = await dialog.showSaveDialog(win!, {
       title: 'Xuất file sao lưu dữ liệu',

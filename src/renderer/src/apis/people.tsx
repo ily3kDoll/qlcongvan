@@ -19,11 +19,15 @@ export interface PeopleFilter {
   value: string
 }
 
-export function usePeople(params?: { page?: number; limit?: number; filters?: PeopleFilter[] }) {
+export function usePeople(
+  params?: { page?: number; limit?: number; filters?: PeopleFilter[] },
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: peopleKeys.list(params),
     queryFn: () => window.api.people.getAll(params) as QueryPagination<PeopleData>,
-    placeholderData: (previousData) => previousData
+    placeholderData: (previousData) => previousData,
+    enabled: options?.enabled ?? true
   })
 }
 

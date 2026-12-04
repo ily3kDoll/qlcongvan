@@ -1,32 +1,45 @@
 import { z } from 'zod'
 
+const optionalDateString = z
+  .string()
+  .regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Ngày phải đúng định dạng YYYY-MM-DD')
+  .nullable()
+  .optional()
+
 export const outgoingDocumentsSchema = z.object({
-  so_di: z.number().int({ message: 'Số đi phải là số nguyên' }),
-  so_ky_hieu: z
-    .string()
-    .min(1, 'Số ký hiệu không được để trống')
-    .max(100, 'Số ký hiệu tối đa 100 ký tự'),
+  so_di: z
+    .number()
+    .int({ message: 'Số đi phải là số nguyên' })
+    .positive({ message: 'Số đi phải lớn hơn 0' })
+    .nullable()
+    .optional(),
 
-  // Ngày ban hành dạng chuỗi 'YYYY-MM-DD' hoặc đối tượng Date
-  ngay_ban_hanh: z.string(),
-  type_id: z.number().int().positive({ message: 'Loại văn bản (type_id) là bắt buộc' }),
-  trich_yeu: z.string().min(1, 'Trích yếu không được để trống'),
+  so_ky_hieu: z.string().max(100, 'Số ký hiệu tối đa 100 ký tự').nullable().optional(),
 
-  department_id: z.number().int().positive().optional().nullable(),
-  nguoi_ky_id: z.number().int().positive().optional().nullable(),
-  urgency_id: z.number().int().positive().optional().nullable(),
-  confidentiality_id: z.number().int().positive().optional().nullable(),
-  link_file: z.string().optional().nullable(),
+  ngay_ban_hanh: optionalDateString,
+  loai_van_ban: z.string().nullable().optional(),
+  trich_yeu: z.string().nullable().optional(),
 
-  noi_nhan: z.string().optional().nullable(),
-  kinh_gui: z.string().optional().nullable(),
-  delivery_id: z.number().int().positive().optional().nullable(),
+  don_vi_chu_tri: z.string().nullable().optional(),
+  nguoi_ky: z.string().nullable().optional(),
+  do_khan: z.string().nullable().optional(),
+  do_mat: z.string().nullable().optional(),
+  link_file: z.string().nullable().optional(),
 
-  ngay_gui: z.string().nullable(),
-  so_ban: z.number().int().positive().optional().nullable(),
-  ghi_chu: z.string().optional().nullable(),
+  noi_nhan: z.string().nullable().optional(),
+  kinh_gui: z.string().nullable().optional(),
+  hinh_thuc_gui: z.string().nullable().optional(),
 
-  created_at: z.string().datetime().optional() // DATETIME
+  ngay_gui: optionalDateString,
+  so_ban: z
+    .number()
+    .int({ message: 'Số bản phải là số nguyên' })
+    .positive({ message: 'Số bản phải lớn hơn 0' })
+    .nullable()
+    .optional(),
+  ghi_chu: z.string().nullable().optional(),
+
+  created_at: z.string().nullable().optional()
 })
 
 export type OutgoingDocumentsFormValues = z.infer<typeof outgoingDocumentsSchema>

@@ -1,4 +1,4 @@
-import { PGlite } from '@electric-sql/pglite'
+import { PGlite, types } from '@electric-sql/pglite'
 import { app } from 'electron'
 import { join } from 'path'
 import fs from 'fs'
@@ -27,12 +27,25 @@ export async function initDatabase(loadTarBlob?: Blob): Promise<PGlite> {
 
   const dbDir = getCurrentDbDir()
 
+  // DATE trả về chuỗi 'YYYY-MM-DD' thuần để tránh lệch ngày do chuyển đổi UTC <-> local.
+  // TIMESTAMPTZ trả về ISO-8601 UTC string để đồng bộ với kiểu dữ liệu và hiển thị đúng múi giờ ở UI.
+  const parsers = {
+    [types.DATE]: (value: string) => value,
+    [types.TIMESTAMPTZ]: (value: string) => {
+      const date = new Date(value)
+      return Number.isNaN(date.getTime()) ? value : date.toISOString()
+    }
+  }
+
   // Nếu có file backup (Blob), PGlite sẽ tự giải nén và ghi đè vào dbDir
-  dbInstance = loadTarBlob
-    ? new PGlite({ dataDir: dbDir, loadDataDir: loadTarBlob })
-    : new PGlite(dbDir)
+  dbInstance = new PGlite({
+    dataDir: dbDir,
+    parsers,
+    ...(loadTarBlob ? { loadDataDir: loadTarBlob } : {})
+  })
 
   await dbInstance.waitReady
+  await setLocalTimeZone(dbInstance)
   await initTable(dbInstance)
   return dbInstance
 }
@@ -101,21 +114,94 @@ export async function importDatabaseFromFile(sourceFilePath: string): Promise<vo
   await initDatabase(tarBlob)
 }
 
+async function setLocalTimeZone(db: PGlite): Promise<void> {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (timeZone) {
+    try {
+      await db.query(`SELECT set_config('TimeZone', $1, false)`, [timeZone])
+      return
+    } catch (error) {
+      console.warn(`Không thể đặt TimeZone "${timeZone}", dùng offset hệ thống:`, error)
+    }
+  }
+
+  const offsetMinutes = -new Date().getTimezoneOffset()
+  const sign = offsetMinutes >= 0 ? '+' : '-'
+  const absMinutes = Math.abs(offsetMinutes)
+  const hours = String(Math.floor(absMinutes / 60)).padStart(2, '0')
+  const minutes = String(absMinutes % 60).padStart(2, '0')
+  await db.exec(`SET TIME ZONE INTERVAL '${sign}${hours}:${minutes}'`)
+}
+
+async function migrateLegacyTables(db: PGlite): Promise<void> {
+  // Nếu 2 bảng văn bản đang dùng schema cũ có khóa ngoại (*_id) thì xóa để tạo lại theo schema text + nullable
+  const legacyDocColumns = await db.query<{ table_name: string }>(`
+    SELECT DISTINCT table_name
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND (
+        (table_name = 'incoming_documents' AND column_name = 'partner_id')
+        OR (table_name = 'outgoing_documents' AND column_name = 'type_id')
+      )
+  `)
+
+  for (const { table_name } of legacyDocColumns.rows) {
+    if (table_name === 'incoming_documents') {
+      await db.exec('DROP TABLE IF EXISTS incoming_documents CASCADE;')
+    } else if (table_name === 'outgoing_documents') {
+      await db.exec('DROP TABLE IF EXISTS outgoing_documents CASCADE;')
+    }
+  }
+
+  // Nâng cấp các cột created_at / deleted_at cũ kiểu TIMESTAMP (without time zone) sang TIMESTAMPTZ
+  // Dữ liệu cũ được repo ghi bằng new Date().toISOString() nên giá trị lưu trong TIMESTAMP là giờ UTC
+  const allowedTables = new Set([
+    'confidentiality_levels',
+    'delivery_methods',
+    'departments',
+    'partners',
+    'requirement',
+    'people',
+    'document_types',
+    'urgency_levels',
+    'incoming_documents',
+    'outgoing_documents'
+  ])
+  const allowedColumns = new Set(['created_at', 'deleted_at'])
+
+  const legacyTimestamps = await db.query<{ table_name: string; column_name: string }>(`
+    SELECT table_name, column_name
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND column_name IN ('created_at', 'deleted_at')
+      AND data_type = 'timestamp without time zone'
+  `)
+
+  for (const { table_name, column_name } of legacyTimestamps.rows) {
+    if (!allowedTables.has(table_name) || !allowedColumns.has(column_name)) continue
+    await db.exec(
+      `ALTER TABLE "${table_name}" ALTER COLUMN "${column_name}" TYPE TIMESTAMPTZ USING "${column_name}" AT TIME ZONE 'UTC';`
+    )
+  }
+}
+
 async function initTable(db: PGlite): Promise<void> {
+  await migrateLegacyTables(db)
+
   // Có thể gộp tất cả câu lệnh DDL vào một lần gọi db.exec() để tối ưu tốc độ khởi tạo
   await db.exec(`
     CREATE TABLE IF NOT EXISTS confidentiality_levels (
       id SERIAL PRIMARY KEY,
       do_mat VARCHAR(50) NOT NULL UNIQUE,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      deleted_at TIMESTAMP DEFAULT NULL
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMPTZ DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS delivery_methods (
       id SERIAL PRIMARY KEY,
       hinh_thuc VARCHAR(50) NOT NULL UNIQUE,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      deleted_at TIMESTAMP DEFAULT NULL
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMPTZ DEFAULT NULL
     );
 
     -- Departments
@@ -124,22 +210,22 @@ async function initTable(db: PGlite): Promise<void> {
       ten_don_vi VARCHAR(150) NOT NULL UNIQUE,
       viet_tat VARCHAR(20),
       email VARCHAR(150),
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      deleted_at TIMESTAMP DEFAULT NULL
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMPTZ DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS partners (
       id SERIAL PRIMARY KEY,
       ten VARCHAR(200) NOT NULL UNIQUE,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      deleted_at TIMESTAMP DEFAULT NULL
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMPTZ DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS requirement (
       id SERIAL PRIMARY KEY,
       ten VARCHAR(200) NOT NULL UNIQUE,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      deleted_at TIMESTAMP DEFAULT NULL
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMPTZ DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS people (
@@ -150,8 +236,8 @@ async function initTable(db: PGlite): Promise<void> {
       department_id INTEGER REFERENCES departments(id),
       is_signer BOOLEAN NOT NULL DEFAULT FALSE,
       is_active BOOLEAN NOT NULL DEFAULT TRUE,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      deleted_at TIMESTAMP DEFAULT NULL
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMPTZ DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS document_types (
@@ -161,104 +247,81 @@ async function initTable(db: PGlite): Promise<void> {
       so_di_cuoi_truoc INTEGER NOT NULL DEFAULT 0, -- Dùng khi đánh số theo loại
       mau_van_ban_url TEXT,                        -- Link mẫu Google Docs
       is_active BOOLEAN NOT NULL DEFAULT TRUE,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      deleted_at TIMESTAMP DEFAULT NULL
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMPTZ DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS urgency_levels (
       id SERIAL PRIMARY KEY,
       do_khan VARCHAR(50) NOT NULL UNIQUE,
       so_ngay_xu_ly SMALLINT NOT NULL CHECK (so_ngay_xu_ly >= 0),
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      deleted_at TIMESTAMP DEFAULT NULL
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMPTZ DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS incoming_documents (
       id SERIAL PRIMARY KEY,
-      so_den INTEGER NOT NULL UNIQUE,
-      ngay_den DATE NOT NULL DEFAULT CURRENT_DATE,
+      so_den INTEGER UNIQUE,
+      ngay_den DATE,
 
-      partner_id INTEGER REFERENCES partners(id),
+      co_quan_gui TEXT,
       so_ky_hieu_goc VARCHAR(100),
       ngay_van_ban DATE,
-      type_id INTEGER REFERENCES document_types(id),
-      trich_yeu TEXT NOT NULL,
-      urgency_id INTEGER REFERENCES urgency_levels(id),
-      confidentiality_id INTEGER REFERENCES confidentiality_levels(id),
-      delivery_id INTEGER REFERENCES delivery_methods(id),
+      loai_van_ban TEXT,
+      trich_yeu TEXT,
+      do_khan TEXT,
+      do_mat TEXT,
+      hinh_thuc_nhan TEXT,
 
-      requirement_id INTEGER REFERENCES requirement(id),
+      yeu_cau TEXT,
       y_kien TEXT,
-      department_id INTEGER REFERENCES departments(id),
-      people_id INTEGER REFERENCES people(id),
+      don_vi_chu_tri TEXT,
+      nguoi_xu_ly TEXT,
       han_xu_ly DATE,
       ngay_hoan_thanh DATE,
       ghi_chu TEXT,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     );
 
     CREATE TABLE IF NOT EXISTS outgoing_documents (
       id SERIAL PRIMARY KEY,
-      so_di INTEGER NOT NULL,
-      so_ky_hieu VARCHAR(100) NOT NULL UNIQUE,
-      ngay_ban_hanh DATE NOT NULL DEFAULT CURRENT_DATE,
-      
-      type_id INTEGER NOT NULL REFERENCES document_types(id),
-      trich_yeu TEXT NOT NULL,
-      department_id INTEGER REFERENCES departments(id),
-      nguoi_ky_id INTEGER REFERENCES people(id),
-      urgency_id INTEGER REFERENCES urgency_levels(id),
-      confidentiality_id INTEGER REFERENCES confidentiality_levels(id),
+      so_di INTEGER,
+      so_ky_hieu VARCHAR(100) UNIQUE,
+      ngay_ban_hanh DATE,
+
+      loai_van_ban TEXT,
+      trich_yeu TEXT,
+      don_vi_chu_tri TEXT,
+      nguoi_ky TEXT,
+      do_khan TEXT,
+      do_mat TEXT,
       link_file TEXT,
-      
+
       noi_nhan TEXT,
       kinh_gui TEXT,
-      delivery_id INTEGER REFERENCES delivery_methods(id),
+      hinh_thuc_gui TEXT,
       ngay_gui DATE,
       so_ban INTEGER,
       ghi_chu TEXT,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     );
 
     -- Indexes
     CREATE INDEX IF NOT EXISTS idx_incoming_documents_ngay_den
-      ON incoming_documents (ngay_den DESC, id DESC);
+      ON incoming_documents (ngay_den DESC NULLS LAST, id DESC);
     CREATE INDEX IF NOT EXISTS idx_incoming_documents_ngay_van_ban
       ON incoming_documents (ngay_van_ban);
     CREATE INDEX IF NOT EXISTS idx_incoming_documents_han_xu_ly
       ON incoming_documents (han_xu_ly);
     CREATE INDEX IF NOT EXISTS idx_incoming_documents_ngay_hoan_thanh
       ON incoming_documents (ngay_hoan_thanh);
-    CREATE INDEX IF NOT EXISTS idx_incoming_documents_partner
-      ON incoming_documents (partner_id);
-    CREATE INDEX IF NOT EXISTS idx_incoming_documents_type
-      ON incoming_documents (type_id);
-    CREATE INDEX IF NOT EXISTS idx_incoming_documents_department
-      ON incoming_documents (department_id);
-    CREATE INDEX IF NOT EXISTS idx_incoming_documents_people
-      ON incoming_documents (people_id);
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_don_vi_chu_tri
+      ON incoming_documents (don_vi_chu_tri);
     CREATE INDEX IF NOT EXISTS idx_outgoing_documents_ngay_ban_hanh
-      ON outgoing_documents (ngay_ban_hanh DESC, id DESC);
+      ON outgoing_documents (ngay_ban_hanh DESC NULLS LAST, id DESC);
     CREATE INDEX IF NOT EXISTS idx_outgoing_documents_ngay_gui
       ON outgoing_documents (ngay_gui);
-    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_type
-      ON outgoing_documents (type_id);
-    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_department
-      ON outgoing_documents (department_id);
-    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_nguoi_ky
-      ON outgoing_documents (nguoi_ky_id);
+    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_don_vi_chu_tri
+      ON outgoing_documents (don_vi_chu_tri);
   `)
-
-  // await db.exec(`
-  //   CREATE TABLE IF NOT EXISTS document_assignments (
-  //     id SERIAL PRIMARY KEY,
-  //     incoming_id INTEGER NOT NULL REFERENCES incoming_documents(id) ON DELETE CASCADE,
-  //     person_id INTEGER NOT NULL REFERENCES people(id),
-  //     vai_tro VARCHAR(20) NOT NULL DEFAULT 'xu_ly'
-  //       CHECK (vai_tro IN ('chu_tri', 'xu_ly', 'phoi_hop')),
-  //     y_kien TEXT,
-  //     assigned_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  //     completed_at TIMESTAMP
-  //   );
-  // `)
 }
