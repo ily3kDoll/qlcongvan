@@ -1,6 +1,5 @@
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
-import interactionPlugin from '@fullcalendar/interaction'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import viLocale from '@fullcalendar/core/locales/vi'
 import {
@@ -9,7 +8,6 @@ import {
   DayHeaderContentArg,
   EventClickArg,
   EventContentArg,
-  EventDropArg,
   EventInput,
   EventMountArg,
   SlotLabelContentArg
@@ -314,8 +312,6 @@ export function Schedule(): React.JSX.Element {
     }
   }
 
-  const handleEventDrop = async (_info: EventDropArg) => {}
-
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">
       {/* Thanh bộ lọc */}
@@ -420,18 +416,14 @@ export function Schedule(): React.JSX.Element {
       <FullCalendar
         ref={calendarRef}
         locale={viLocale}
-        plugins={[dayGridPlugin, interactionPlugin]}
+        plugins={[dayGridPlugin]}
         initialView="dayGridMonth"
         events={events}
         stickyHeaderDates={true}
         headerToolbar={false}
-        editable={true}
-        droppable={true}
         height="auto"
         datesSet={handleDatesSet}
         eventClick={handleEventClick}
-        eventDrop={handleEventDrop}
-        eventResize={() => {}}
         longPressDelay={1000}
         eventLongPressDelay={1000}
         selectLongPressDelay={1000}

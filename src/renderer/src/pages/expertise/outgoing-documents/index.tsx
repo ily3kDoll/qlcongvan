@@ -26,6 +26,7 @@ import {
   ValidationErrors
 } from './outgoing-documents-table'
 import { getDocumentStatus } from './outgoing-documents-utils'
+import { toDateInputValue } from '@/lib/date'
 
 const getSaveErrorMessage = (error: unknown, isNew: boolean): string => {
   const message = error instanceof Error ? error.message : String(error)
@@ -156,6 +157,8 @@ export function OutgoingDocuments(): JSX.Element {
   const getDocumentWithDraft = useCallback(
     (document: EditableOutgoingDocument): EditableOutgoingDocument => ({
       ...document,
+      ngay_ban_hanh: toDateInputValue(new Date(document.ngay_ban_hanh)),
+      ngay_gui: document.ngay_gui ? toDateInputValue(new Date(document.ngay_gui)) : '',
       ...(document.id && !document.isNew ? drafts[document.id] : {})
     }),
     [drafts]
