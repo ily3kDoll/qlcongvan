@@ -6,6 +6,14 @@ const optionalDateString = z
   .nullable()
   .optional()
 
+const optionalPositiveId = z.number().int().positive().nullable().optional()
+
+const optionalLabel = (
+  maxLength: number,
+  label: string
+): z.ZodOptional<z.ZodNullable<z.ZodString>> =>
+  z.string().max(maxLength, `${label} tối đa ${maxLength} ký tự`).nullable().optional()
+
 export const incomingDocumentsSchema = z.object({
   so_den: z
     .number()
@@ -16,20 +24,36 @@ export const incomingDocumentsSchema = z.object({
 
   ngay_den: optionalDateString,
 
-  co_quan_gui: z.string().nullable().optional(),
+  partner_id: optionalPositiveId,
+  partner_name: optionalLabel(200, 'Cơ quan gửi'),
+
   so_ky_hieu_goc: z.string().max(100, 'Số ký hiệu gốc tối đa 100 ký tự').nullable().optional(),
   ngay_van_ban: optionalDateString,
-  loai_van_ban: z.string().nullable().optional(),
+
+  type_id: optionalPositiveId,
+  type_name: z.string().nullable().optional(),
+
   trich_yeu: z.string().nullable().optional(),
 
-  do_khan: z.string().nullable().optional(),
-  do_mat: z.string().nullable().optional(),
-  hinh_thuc_nhan: z.string().nullable().optional(),
+  urgency_id: optionalPositiveId,
+  urgency_name: optionalLabel(50, 'Độ khẩn'),
 
-  yeu_cau: z.string().nullable().optional(),
+  confidentiality_id: optionalPositiveId,
+  confidentiality_name: optionalLabel(50, 'Độ mật'),
+
+  delivery_id: optionalPositiveId,
+  delivery_name: optionalLabel(50, 'Hình thức nhận'),
+
+  requirement_id: optionalPositiveId,
+  requirement_name: optionalLabel(200, 'Yêu cầu'),
+
   y_kien: z.string().nullable().optional(),
-  don_vi_chu_tri: z.string().nullable().optional(),
-  nguoi_xu_ly: z.string().nullable().optional(),
+
+  department_id: optionalPositiveId,
+  department_name: optionalLabel(150, 'Đơn vị chủ trì'),
+
+  people_id: optionalPositiveId,
+  people_name: optionalLabel(100, 'Người xử lý'),
 
   han_xu_ly: optionalDateString,
   ngay_hoan_thanh: optionalDateString,

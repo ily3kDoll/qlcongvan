@@ -92,5 +92,8 @@ export const IPC_CHANNELS = {
     UPDATE: 'document_assignments:update',
     DELETE_ONE: 'document_assignments:delete-one',
     DELETE_MANY: 'document_assignments:delete-many'
+  },
+  STATISTICS: {
+    GET_OVERVIEW: 'statistics:get-overview'
   }
 }

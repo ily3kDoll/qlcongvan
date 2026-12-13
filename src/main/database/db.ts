@@ -134,14 +134,14 @@ async function setLocalTimeZone(db: PGlite): Promise<void> {
 }
 
 async function migrateLegacyTables(db: PGlite): Promise<void> {
-  // Nếu 2 bảng văn bản đang dùng schema cũ có khóa ngoại (*_id) thì xóa để tạo lại theo schema text + nullable
+  // Nếu 2 bảng văn bản đang dùng schema text cũ (co_quan_gui / loai_van_ban) thì xóa để tạo lại theo schema khóa ngoại (*_id)
   const legacyDocColumns = await db.query<{ table_name: string }>(`
     SELECT DISTINCT table_name
     FROM information_schema.columns
     WHERE table_schema = 'public'
       AND (
-        (table_name = 'incoming_documents' AND column_name = 'partner_id')
-        OR (table_name = 'outgoing_documents' AND column_name = 'type_id')
+        (table_name = 'incoming_documents' AND column_name = 'co_quan_gui')
+        OR (table_name = 'outgoing_documents' AND column_name = 'loai_van_ban')
       )
   `)
 
@@ -264,19 +264,19 @@ async function initTable(db: PGlite): Promise<void> {
       so_den INTEGER UNIQUE,
       ngay_den DATE,
 
-      co_quan_gui TEXT,
+      partner_id INTEGER REFERENCES partners(id),
       so_ky_hieu_goc VARCHAR(100),
       ngay_van_ban DATE,
-      loai_van_ban TEXT,
+      type_id INTEGER REFERENCES document_types(id),
       trich_yeu TEXT,
-      do_khan TEXT,
-      do_mat TEXT,
-      hinh_thuc_nhan TEXT,
+      urgency_id INTEGER REFERENCES urgency_levels(id),
+      confidentiality_id INTEGER REFERENCES confidentiality_levels(id),
+      delivery_id INTEGER REFERENCES delivery_methods(id),
 
-      yeu_cau TEXT,
+      requirement_id INTEGER REFERENCES requirement(id),
       y_kien TEXT,
-      don_vi_chu_tri TEXT,
-      nguoi_xu_ly TEXT,
+      department_id INTEGER REFERENCES departments(id),
+      people_id INTEGER REFERENCES people(id),
       han_xu_ly DATE,
       ngay_hoan_thanh DATE,
       ghi_chu TEXT,
@@ -289,17 +289,17 @@ async function initTable(db: PGlite): Promise<void> {
       so_ky_hieu VARCHAR(100) UNIQUE,
       ngay_ban_hanh DATE,
 
-      loai_van_ban TEXT,
+      type_id INTEGER REFERENCES document_types(id),
       trich_yeu TEXT,
-      don_vi_chu_tri TEXT,
-      nguoi_ky TEXT,
-      do_khan TEXT,
-      do_mat TEXT,
+      department_id INTEGER REFERENCES departments(id),
+      nguoi_ky_id INTEGER REFERENCES people(id),
+      urgency_id INTEGER REFERENCES urgency_levels(id),
+      confidentiality_id INTEGER REFERENCES confidentiality_levels(id),
       link_file TEXT,
 
       noi_nhan TEXT,
       kinh_gui TEXT,
-      hinh_thuc_gui TEXT,
+      delivery_id INTEGER REFERENCES delivery_methods(id),
       ngay_gui DATE,
       so_ban INTEGER,
       ghi_chu TEXT,
@@ -315,13 +315,23 @@ async function initTable(db: PGlite): Promise<void> {
       ON incoming_documents (han_xu_ly);
     CREATE INDEX IF NOT EXISTS idx_incoming_documents_ngay_hoan_thanh
       ON incoming_documents (ngay_hoan_thanh);
-    CREATE INDEX IF NOT EXISTS idx_incoming_documents_don_vi_chu_tri
-      ON incoming_documents (don_vi_chu_tri);
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_partner
+      ON incoming_documents (partner_id);
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_type
+      ON incoming_documents (type_id);
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_department
+      ON incoming_documents (department_id);
+    CREATE INDEX IF NOT EXISTS idx_incoming_documents_people
+      ON incoming_documents (people_id);
     CREATE INDEX IF NOT EXISTS idx_outgoing_documents_ngay_ban_hanh
       ON outgoing_documents (ngay_ban_hanh DESC NULLS LAST, id DESC);
     CREATE INDEX IF NOT EXISTS idx_outgoing_documents_ngay_gui
       ON outgoing_documents (ngay_gui);
-    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_don_vi_chu_tri
-      ON outgoing_documents (don_vi_chu_tri);
+    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_type
+      ON outgoing_documents (type_id);
+    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_department
+      ON outgoing_documents (department_id);
+    CREATE INDEX IF NOT EXISTS idx_outgoing_documents_nguoi_ky
+      ON outgoing_documents (nguoi_ky_id);
   `)
 }

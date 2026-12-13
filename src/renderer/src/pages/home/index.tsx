@@ -1,4 +1,4 @@
-import { ArrowRight, FileText, Inbox, Send } from 'lucide-react'
+import { ArrowRight, BarChart3, FileText, Inbox, Send } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 
@@ -14,6 +14,12 @@ const quickLinks = [
     description: 'Soạn thảo và quản lý các văn bản đã phát hành.',
     path: '/outgoing-documents',
     icon: Send
+  },
+  {
+    title: 'Thống kê & Biểu đồ',
+    description: 'Theo dõi xu hướng, tiến độ xử lý và phân bổ văn bản theo đơn vị, loại văn bản.',
+    path: '/statistics',
+    icon: BarChart3
   }
 ]
 
@@ -37,7 +43,7 @@ export function Home(): React.JSX.Element {
           </h2>
           <p className="text-sm text-muted-foreground">Chọn một nghiệp vụ để bắt đầu.</p>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-3">
           {quickLinks.map((item): React.JSX.Element => {
             const Icon = item.icon
             return (

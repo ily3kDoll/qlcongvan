@@ -85,3 +85,60 @@ export interface OutgoingDocumentsData extends OutgoingDocumentsFormValues {
   id?: number
   created_at?: string | null
 }
+
+export interface DocumentStatisticsParams {
+  year?: number | null
+  departmentId?: number | null
+}
+
+export interface MonthlyDocumentStat {
+  month: number
+  label: string
+  incoming: number
+  outgoing: number
+}
+
+export interface StatusStatItem {
+  key: string
+  label: string
+  count: number
+}
+
+export interface DepartmentDocumentStat {
+  departmentId: number | null
+  name: string
+  incoming: number
+  outgoing: number
+  total: number
+  overdue: number
+  completed: number
+}
+
+export interface DocumentTypeStat {
+  typeId: number | null
+  name: string
+  incoming: number
+  outgoing: number
+  total: number
+}
+
+export interface DocumentStatisticsData {
+  availableYears: number[]
+  summary: {
+    totalIncoming: number
+    totalOutgoing: number
+    incomingCompleted: number
+    incomingOverdue: number
+    incomingDueSoon: number
+    incomingInProgress: number
+    incomingUnassigned: number
+    outgoingSent: number
+    outgoingUnsent: number
+    outgoingUnnumbered: number
+  }
+  monthlyTrend: MonthlyDocumentStat[]
+  incomingStatus: StatusStatItem[]
+  outgoingStatus: StatusStatItem[]
+  byDepartment: DepartmentDocumentStat[]
+  byDocumentType: DocumentTypeStat[]
+}

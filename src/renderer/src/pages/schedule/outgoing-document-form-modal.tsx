@@ -16,13 +16,14 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import {
-  ConfidentialityQuickFillInput,
-  DeliveryMethodQuickFillInput,
-  DepartmentQuickFillInput,
-  DocumentTypeQuickFillInput,
-  PeopleQuickFillInput,
-  UrgencyQuickFillInput
-} from '@/components/catalog-quick-fill-input'
+  CatalogRelationProvider,
+  ConfidentialityRelationInput,
+  DeliveryMethodRelationInput,
+  DepartmentRelationInput,
+  DocumentTypeRelationInput,
+  SignerRelationInput,
+  UrgencyRelationInput
+} from '@/components/catalog-relation-combobox'
 import { OutgoingDocumentsFormValues, outgoingDocumentsSchema } from '@/schemas/outgoing-documents'
 import { toDateInputValue } from '@/lib/date'
 
@@ -36,16 +37,22 @@ const mapDocToFormValues = (doc?: OutgoingDocumentsData | null): OutgoingDocumen
   so_di: doc?.so_di ?? null,
   so_ky_hieu: doc?.so_ky_hieu ?? null,
   ngay_ban_hanh: doc?.ngay_ban_hanh ? toDateInputValue(doc.ngay_ban_hanh) : null,
-  loai_van_ban: doc?.loai_van_ban ?? null,
+  type_id: doc?.type_id ?? null,
+  type_name: doc?.type_name ?? null,
   trich_yeu: doc?.trich_yeu ?? null,
-  don_vi_chu_tri: doc?.don_vi_chu_tri ?? null,
-  nguoi_ky: doc?.nguoi_ky ?? null,
-  do_khan: doc?.do_khan ?? null,
-  do_mat: doc?.do_mat ?? null,
+  department_id: doc?.department_id ?? null,
+  department_name: doc?.department_name ?? null,
+  nguoi_ky_id: doc?.nguoi_ky_id ?? null,
+  signer_name: doc?.signer_name ?? null,
+  urgency_id: doc?.urgency_id ?? null,
+  urgency_name: doc?.urgency_name ?? null,
+  confidentiality_id: doc?.confidentiality_id ?? null,
+  confidentiality_name: doc?.confidentiality_name ?? null,
   link_file: doc?.link_file ?? null,
   noi_nhan: doc?.noi_nhan ?? null,
   kinh_gui: doc?.kinh_gui ?? null,
-  hinh_thuc_gui: doc?.hinh_thuc_gui ?? null,
+  delivery_id: doc?.delivery_id ?? null,
+  delivery_name: doc?.delivery_name ?? null,
   ngay_gui: doc?.ngay_gui ? toDateInputValue(doc.ngay_gui) : null,
   so_ban: doc?.so_ban ?? null,
   ghi_chu: doc?.ghi_chu ?? null
@@ -76,13 +83,19 @@ export function OutgoingDocumentFormModal({
           data: {
             ...payload,
             so_ky_hieu: normalizeOptionalText(payload.so_ky_hieu),
-            loai_van_ban: normalizeOptionalText(payload.loai_van_ban),
+            type_id: payload.type_id ?? null,
+            type_name: normalizeOptionalText(payload.type_name),
             trich_yeu: normalizeOptionalText(payload.trich_yeu),
-            don_vi_chu_tri: normalizeOptionalText(payload.don_vi_chu_tri),
-            nguoi_ky: normalizeOptionalText(payload.nguoi_ky),
-            do_khan: normalizeOptionalText(payload.do_khan),
-            do_mat: normalizeOptionalText(payload.do_mat),
-            hinh_thuc_gui: normalizeOptionalText(payload.hinh_thuc_gui),
+            department_id: payload.department_id ?? null,
+            department_name: normalizeOptionalText(payload.department_name),
+            nguoi_ky_id: payload.nguoi_ky_id ?? null,
+            signer_name: normalizeOptionalText(payload.signer_name),
+            urgency_id: payload.urgency_id ?? null,
+            urgency_name: normalizeOptionalText(payload.urgency_name),
+            confidentiality_id: payload.confidentiality_id ?? null,
+            confidentiality_name: normalizeOptionalText(payload.confidentiality_name),
+            delivery_id: payload.delivery_id ?? null,
+            delivery_name: normalizeOptionalText(payload.delivery_name),
             link_file: normalizeOptionalText(payload.link_file),
             noi_nhan: normalizeOptionalText(payload.noi_nhan),
             kinh_gui: normalizeOptionalText(payload.kinh_gui),
@@ -112,63 +125,379 @@ export function OutgoingDocumentFormModal({
               : 'Chi tiết văn bản đi'}
           </DialogTitle>
           <DialogDescription>
-            Chỉnh sửa thông tin văn bản đi và nhấn Lưu thay đổi để cập nhật.
+            Chỉnh sửa thông tin văn bản đi. Các danh mục nhập mới chưa có trong hệ thống sẽ tự động
+            được tạo khi lưu.
           </DialogDescription>
         </DialogHeader>
 
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            form.handleSubmit()
-          }}
-          className="flex flex-col gap-4"
-        >
-          <FieldGroup>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              {/* Số đi */}
-              <form.Field name="so_di">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Số đi</FieldLabel>
-                      <Input
-                        id={field.name}
-                        name={field.name}
-                        type="number"
-                        min={1}
-                        step={1}
-                        value={field.state.value ?? ''}
-                        onBlur={field.handleBlur}
-                        onChange={(event) => {
-                          const raw = event.target.value
-                          if (raw === '') {
-                            field.handleChange(null)
-                            return
-                          }
-                          const parsed = Number(raw)
-                          field.handleChange(Number.isNaN(parsed) ? null : parsed)
-                        }}
-                        aria-invalid={isInvalid}
-                      />
-                      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                    </Field>
-                  )
-                }}
-              </form.Field>
+        <CatalogRelationProvider>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              form.handleSubmit()
+            }}
+            className="flex flex-col gap-4"
+          >
+            <FieldGroup>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {/* Số đi */}
+                <form.Field name="so_di">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <Field data-invalid={isInvalid}>
+                        <FieldLabel htmlFor={field.name}>Số đi</FieldLabel>
+                        <Input
+                          id={field.name}
+                          name={field.name}
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={field.state.value ?? ''}
+                          onBlur={field.handleBlur}
+                          onChange={(event) => {
+                            const raw = event.target.value
+                            if (raw === '') {
+                              field.handleChange(null)
+                              return
+                            }
+                            const parsed = Number(raw)
+                            field.handleChange(Number.isNaN(parsed) ? null : parsed)
+                          }}
+                          aria-invalid={isInvalid}
+                        />
+                        {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                      </Field>
+                    )
+                  }}
+                </form.Field>
 
-              {/* Số ký hiệu */}
-              <form.Field name="so_ky_hieu">
+                {/* Số ký hiệu */}
+                <form.Field name="so_ky_hieu">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <Field data-invalid={isInvalid}>
+                        <FieldLabel htmlFor={field.name}>Số ký hiệu</FieldLabel>
+                        <Input
+                          id={field.name}
+                          name={field.name}
+                          maxLength={100}
+                          value={field.state.value ?? ''}
+                          onBlur={field.handleBlur}
+                          onChange={(event) => field.handleChange(event.target.value || null)}
+                          aria-invalid={isInvalid}
+                        />
+                        {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                      </Field>
+                    )
+                  }}
+                </form.Field>
+
+                {/* Ngày ban hành */}
+                <form.Field name="ngay_ban_hanh">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <Field data-invalid={isInvalid}>
+                        <FieldLabel htmlFor={field.name}>Ngày ban hành</FieldLabel>
+                        <Input
+                          id={field.name}
+                          name={field.name}
+                          type="date"
+                          value={field.state.value ?? ''}
+                          onBlur={field.handleBlur}
+                          onChange={(event) =>
+                            field.handleChange(
+                              event.target.value === '' ? null : event.target.value
+                            )
+                          }
+                          aria-invalid={isInvalid}
+                        />
+                        {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                      </Field>
+                    )
+                  }}
+                </form.Field>
+
+                {/* Loại văn bản */}
+                <form.Field name="type_name">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <form.Subscribe selector={(state) => state.values.type_id ?? null}>
+                        {(typeId) => (
+                          <Field data-invalid={isInvalid}>
+                            <FieldLabel htmlFor={field.name}>Loại văn bản</FieldLabel>
+                            <DocumentTypeRelationInput
+                              id={field.name}
+                              name={field.name}
+                              aria-label="Loại văn bản"
+                              value={{ id: typeId, label: field.state.value ?? null }}
+                              onValueChange={(next) => {
+                                form.setFieldValue('type_id', next.id)
+                                field.handleChange(next.label)
+                              }}
+                              onBlur={field.handleBlur}
+                              placeholder="Chọn hoặc nhập loại văn bản"
+                              invalid={isInvalid}
+                            />
+                            {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                          </Field>
+                        )}
+                      </form.Subscribe>
+                    )
+                  }}
+                </form.Field>
+
+                {/* Đơn vị soạn thảo / chủ trì */}
+                <form.Field name="department_name">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <form.Subscribe selector={(state) => state.values.department_id ?? null}>
+                        {(departmentId) => (
+                          <Field data-invalid={isInvalid}>
+                            <FieldLabel htmlFor={field.name}>Đơn vị soạn thảo / chủ trì</FieldLabel>
+                            <DepartmentRelationInput
+                              id={field.name}
+                              name={field.name}
+                              aria-label="Đơn vị chủ trì"
+                              value={{ id: departmentId, label: field.state.value ?? null }}
+                              onValueChange={(next) => {
+                                form.setFieldValue('department_id', next.id)
+                                field.handleChange(next.label)
+                              }}
+                              onBlur={field.handleBlur}
+                              placeholder="Chọn hoặc nhập đơn vị"
+                              invalid={isInvalid}
+                            />
+                            {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                          </Field>
+                        )}
+                      </form.Subscribe>
+                    )
+                  }}
+                </form.Field>
+
+                {/* Người ký */}
+                <form.Field name="signer_name">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <form.Subscribe
+                        selector={(state) => ({
+                          signerId: state.values.nguoi_ky_id ?? null,
+                          departmentId: state.values.department_id ?? null
+                        })}
+                      >
+                        {({ signerId, departmentId }) => (
+                          <Field data-invalid={isInvalid}>
+                            <FieldLabel htmlFor={field.name}>Người ký</FieldLabel>
+                            <SignerRelationInput
+                              id={field.name}
+                              name={field.name}
+                              aria-label="Người ký"
+                              value={{ id: signerId, label: field.state.value ?? null }}
+                              preferredDepartmentId={departmentId}
+                              onValueChange={(next) => {
+                                form.setFieldValue('nguoi_ky_id', next.id)
+                                field.handleChange(next.label)
+                              }}
+                              onBlur={field.handleBlur}
+                              placeholder="Chọn hoặc nhập người ký"
+                              invalid={isInvalid}
+                            />
+                            {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                          </Field>
+                        )}
+                      </form.Subscribe>
+                    )
+                  }}
+                </form.Field>
+
+                {/* Độ khẩn */}
+                <form.Field name="urgency_name">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <form.Subscribe selector={(state) => state.values.urgency_id ?? null}>
+                        {(urgencyId) => (
+                          <Field data-invalid={isInvalid}>
+                            <FieldLabel htmlFor={field.name}>Độ khẩn</FieldLabel>
+                            <UrgencyRelationInput
+                              id={field.name}
+                              name={field.name}
+                              aria-label="Độ khẩn"
+                              value={{ id: urgencyId, label: field.state.value ?? null }}
+                              onValueChange={(next) => {
+                                form.setFieldValue('urgency_id', next.id)
+                                field.handleChange(next.label)
+                              }}
+                              onBlur={field.handleBlur}
+                              placeholder="Chọn hoặc nhập độ khẩn"
+                              invalid={isInvalid}
+                            />
+                            {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                          </Field>
+                        )}
+                      </form.Subscribe>
+                    )
+                  }}
+                </form.Field>
+
+                {/* Độ mật */}
+                <form.Field name="confidentiality_name">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <form.Subscribe selector={(state) => state.values.confidentiality_id ?? null}>
+                        {(confidentialityId) => (
+                          <Field data-invalid={isInvalid}>
+                            <FieldLabel htmlFor={field.name}>Độ mật</FieldLabel>
+                            <ConfidentialityRelationInput
+                              id={field.name}
+                              name={field.name}
+                              aria-label="Độ mật"
+                              value={{ id: confidentialityId, label: field.state.value ?? null }}
+                              onValueChange={(next) => {
+                                form.setFieldValue('confidentiality_id', next.id)
+                                field.handleChange(next.label)
+                              }}
+                              onBlur={field.handleBlur}
+                              placeholder="Chọn hoặc nhập độ mật"
+                              invalid={isInvalid}
+                            />
+                            {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                          </Field>
+                        )}
+                      </form.Subscribe>
+                    )
+                  }}
+                </form.Field>
+
+                {/* Phương thức gửi */}
+                <form.Field name="delivery_name">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <form.Subscribe selector={(state) => state.values.delivery_id ?? null}>
+                        {(deliveryId) => (
+                          <Field data-invalid={isInvalid}>
+                            <FieldLabel htmlFor={field.name}>Phương thức gửi</FieldLabel>
+                            <DeliveryMethodRelationInput
+                              id={field.name}
+                              name={field.name}
+                              aria-label="Phương thức gửi"
+                              value={{ id: deliveryId, label: field.state.value ?? null }}
+                              onValueChange={(next) => {
+                                form.setFieldValue('delivery_id', next.id)
+                                field.handleChange(next.label)
+                              }}
+                              onBlur={field.handleBlur}
+                              placeholder="Chọn hoặc nhập phương thức"
+                              invalid={isInvalid}
+                            />
+                            {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                          </Field>
+                        )}
+                      </form.Subscribe>
+                    )
+                  }}
+                </form.Field>
+
+                {/* Ngày gửi */}
+                <form.Field name="ngay_gui">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <Field data-invalid={isInvalid}>
+                        <FieldLabel htmlFor={field.name}>Ngày gửi</FieldLabel>
+                        <Input
+                          id={field.name}
+                          name={field.name}
+                          type="date"
+                          value={field.state.value ?? ''}
+                          onBlur={field.handleBlur}
+                          onChange={(event) =>
+                            field.handleChange(
+                              event.target.value === '' ? null : event.target.value
+                            )
+                          }
+                          aria-invalid={isInvalid}
+                        />
+                        {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                      </Field>
+                    )
+                  }}
+                </form.Field>
+
+                {/* Số bản */}
+                <form.Field name="so_ban">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <Field data-invalid={isInvalid}>
+                        <FieldLabel htmlFor={field.name}>Số bản</FieldLabel>
+                        <Input
+                          id={field.name}
+                          name={field.name}
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={field.state.value ?? ''}
+                          onBlur={field.handleBlur}
+                          onChange={(event) => {
+                            const raw = event.target.value
+                            if (raw === '') {
+                              field.handleChange(null)
+                              return
+                            }
+                            const parsed = Number(raw)
+                            field.handleChange(Number.isNaN(parsed) ? null : parsed)
+                          }}
+                          aria-invalid={isInvalid}
+                        />
+                        {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                      </Field>
+                    )
+                  }}
+                </form.Field>
+
+                {/* Link file */}
+                <form.Field name="link_file">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <Field data-invalid={isInvalid}>
+                        <FieldLabel htmlFor={field.name}>File đính kèm</FieldLabel>
+                        <Input
+                          id={field.name}
+                          name={field.name}
+                          value={field.state.value ?? ''}
+                          onBlur={field.handleBlur}
+                          onChange={(event) => field.handleChange(event.target.value || null)}
+                          aria-invalid={isInvalid}
+                        />
+                        {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                      </Field>
+                    )
+                  }}
+                </form.Field>
+              </div>
+
+              {/* Trích yếu */}
+              <form.Field name="trich_yeu">
                 {(field) => {
                   const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
                   return (
                     <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Số ký hiệu</FieldLabel>
-                      <Input
+                      <FieldLabel htmlFor={field.name}>Trích yếu</FieldLabel>
+                      <Textarea
                         id={field.name}
                         name={field.name}
-                        maxLength={100}
+                        rows={3}
                         value={field.state.value ?? ''}
                         onBlur={field.handleBlur}
                         onChange={(event) => field.handleChange(event.target.value || null)}
@@ -180,276 +509,59 @@ export function OutgoingDocumentFormModal({
                 }}
               </form.Field>
 
-              {/* Ngày ban hành */}
-              <form.Field name="ngay_ban_hanh">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {/* Kính gửi */}
+                <form.Field name="kinh_gui">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <Field data-invalid={isInvalid}>
+                        <FieldLabel htmlFor={field.name}>Kính gửi</FieldLabel>
+                        <Textarea
+                          id={field.name}
+                          name={field.name}
+                          rows={2}
+                          value={field.state.value ?? ''}
+                          onBlur={field.handleBlur}
+                          onChange={(event) => field.handleChange(event.target.value || null)}
+                          aria-invalid={isInvalid}
+                        />
+                        {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                      </Field>
+                    )
+                  }}
+                </form.Field>
+
+                {/* Nơi nhận */}
+                <form.Field name="noi_nhan">
+                  {(field) => {
+                    const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+                    return (
+                      <Field data-invalid={isInvalid}>
+                        <FieldLabel htmlFor={field.name}>Nơi nhận</FieldLabel>
+                        <Textarea
+                          id={field.name}
+                          name={field.name}
+                          rows={2}
+                          value={field.state.value ?? ''}
+                          onBlur={field.handleBlur}
+                          onChange={(event) => field.handleChange(event.target.value || null)}
+                          aria-invalid={isInvalid}
+                        />
+                        {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+                      </Field>
+                    )
+                  }}
+                </form.Field>
+              </div>
+
+              {/* Ghi chú */}
+              <form.Field name="ghi_chu">
                 {(field) => {
                   const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
                   return (
                     <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Ngày ban hành</FieldLabel>
-                      <Input
-                        id={field.name}
-                        name={field.name}
-                        type="date"
-                        value={field.state.value ?? ''}
-                        onBlur={field.handleBlur}
-                        onChange={(event) =>
-                          field.handleChange(event.target.value === '' ? null : event.target.value)
-                        }
-                        aria-invalid={isInvalid}
-                      />
-                      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                    </Field>
-                  )
-                }}
-              </form.Field>
-
-              {/* Loại văn bản */}
-              <form.Field name="loai_van_ban">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Loại văn bản</FieldLabel>
-                      <DocumentTypeQuickFillInput
-                        id={field.name}
-                        name={field.name}
-                        aria-label="Loại văn bản"
-                        value={field.state.value ?? ''}
-                        onValueChange={(val) => field.handleChange(val || null)}
-                        onBlur={field.handleBlur}
-                        placeholder="Nhập hoặc chọn loại văn bản"
-                        invalid={isInvalid}
-                      />
-                      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                    </Field>
-                  )
-                }}
-              </form.Field>
-
-              {/* Đơn vị chủ trì */}
-              <form.Field name="don_vi_chu_tri">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Đơn vị soạn thảo / chủ trì</FieldLabel>
-                      <DepartmentQuickFillInput
-                        id={field.name}
-                        name={field.name}
-                        aria-label="Đơn vị chủ trì"
-                        value={field.state.value ?? ''}
-                        onValueChange={(val) => field.handleChange(val || null)}
-                        onBlur={field.handleBlur}
-                        placeholder="Nhập hoặc chọn đơn vị"
-                        invalid={isInvalid}
-                      />
-                      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                    </Field>
-                  )
-                }}
-              </form.Field>
-
-              {/* Người ký */}
-              <form.Field name="nguoi_ky">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Người ký</FieldLabel>
-                      <PeopleQuickFillInput
-                        id={field.name}
-                        name={field.name}
-                        aria-label="Người ký"
-                        value={field.state.value ?? ''}
-                        onValueChange={(val) => field.handleChange(val || null)}
-                        onBlur={field.handleBlur}
-                        placeholder="Nhập hoặc chọn người ký"
-                        invalid={isInvalid}
-                      />
-                      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                    </Field>
-                  )
-                }}
-              </form.Field>
-
-              {/* Độ khẩn */}
-              <form.Field name="do_khan">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Độ khẩn</FieldLabel>
-                      <UrgencyQuickFillInput
-                        id={field.name}
-                        name={field.name}
-                        aria-label="Độ khẩn"
-                        value={field.state.value ?? ''}
-                        onValueChange={(val) => field.handleChange(val || null)}
-                        onBlur={field.handleBlur}
-                        placeholder="Nhập hoặc chọn độ khẩn"
-                        invalid={isInvalid}
-                      />
-                      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                    </Field>
-                  )
-                }}
-              </form.Field>
-
-              {/* Độ mật */}
-              <form.Field name="do_mat">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Độ mật</FieldLabel>
-                      <ConfidentialityQuickFillInput
-                        id={field.name}
-                        name={field.name}
-                        aria-label="Độ mật"
-                        value={field.state.value ?? ''}
-                        onValueChange={(val) => field.handleChange(val || null)}
-                        onBlur={field.handleBlur}
-                        placeholder="Nhập hoặc chọn độ mật"
-                        invalid={isInvalid}
-                      />
-                      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                    </Field>
-                  )
-                }}
-              </form.Field>
-
-              {/* Hình thức gửi */}
-              <form.Field name="hinh_thuc_gui">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Phương thức gửi</FieldLabel>
-                      <DeliveryMethodQuickFillInput
-                        id={field.name}
-                        name={field.name}
-                        aria-label="Phương thức gửi"
-                        value={field.state.value ?? ''}
-                        onValueChange={(val) => field.handleChange(val || null)}
-                        onBlur={field.handleBlur}
-                        placeholder="Nhập hoặc chọn phương thức"
-                        invalid={isInvalid}
-                      />
-                      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                    </Field>
-                  )
-                }}
-              </form.Field>
-
-              {/* Ngày gửi */}
-              <form.Field name="ngay_gui">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Ngày gửi</FieldLabel>
-                      <Input
-                        id={field.name}
-                        name={field.name}
-                        type="date"
-                        value={field.state.value ?? ''}
-                        onBlur={field.handleBlur}
-                        onChange={(event) =>
-                          field.handleChange(event.target.value === '' ? null : event.target.value)
-                        }
-                        aria-invalid={isInvalid}
-                      />
-                      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                    </Field>
-                  )
-                }}
-              </form.Field>
-
-              {/* Số bản */}
-              <form.Field name="so_ban">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Số bản</FieldLabel>
-                      <Input
-                        id={field.name}
-                        name={field.name}
-                        type="number"
-                        min={1}
-                        step={1}
-                        value={field.state.value ?? ''}
-                        onBlur={field.handleBlur}
-                        onChange={(event) => {
-                          const raw = event.target.value
-                          if (raw === '') {
-                            field.handleChange(null)
-                            return
-                          }
-                          const parsed = Number(raw)
-                          field.handleChange(Number.isNaN(parsed) ? null : parsed)
-                        }}
-                        aria-invalid={isInvalid}
-                      />
-                      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                    </Field>
-                  )
-                }}
-              </form.Field>
-
-              {/* Link file */}
-              <form.Field name="link_file">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>File đính kèm</FieldLabel>
-                      <Input
-                        id={field.name}
-                        name={field.name}
-                        value={field.state.value ?? ''}
-                        onBlur={field.handleBlur}
-                        onChange={(event) => field.handleChange(event.target.value || null)}
-                        aria-invalid={isInvalid}
-                      />
-                      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                    </Field>
-                  )
-                }}
-              </form.Field>
-            </div>
-
-            {/* Trích yếu */}
-            <form.Field name="trich_yeu">
-              {(field) => {
-                const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                return (
-                  <Field data-invalid={isInvalid}>
-                    <FieldLabel htmlFor={field.name}>Trích yếu</FieldLabel>
-                    <Textarea
-                      id={field.name}
-                      name={field.name}
-                      rows={3}
-                      value={field.state.value ?? ''}
-                      onBlur={field.handleBlur}
-                      onChange={(event) => field.handleChange(event.target.value || null)}
-                      aria-invalid={isInvalid}
-                    />
-                    {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                  </Field>
-                )
-              }}
-            </form.Field>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {/* Kính gửi */}
-              <form.Field name="kinh_gui">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Kính gửi</FieldLabel>
+                      <FieldLabel htmlFor={field.name}>Ghi chú</FieldLabel>
                       <Textarea
                         id={field.name}
                         name={field.name}
@@ -464,69 +576,25 @@ export function OutgoingDocumentFormModal({
                   )
                 }}
               </form.Field>
+            </FieldGroup>
 
-              {/* Nơi nhận */}
-              <form.Field name="noi_nhan">
-                {(field) => {
-                  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                  return (
-                    <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>Nơi nhận</FieldLabel>
-                      <Textarea
-                        id={field.name}
-                        name={field.name}
-                        rows={2}
-                        value={field.state.value ?? ''}
-                        onBlur={field.handleBlur}
-                        onChange={(event) => field.handleChange(event.target.value || null)}
-                        aria-invalid={isInvalid}
-                      />
-                      {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                    </Field>
-                  )
-                }}
-              </form.Field>
-            </div>
-
-            {/* Ghi chú */}
-            <form.Field name="ghi_chu">
-              {(field) => {
-                const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-                return (
-                  <Field data-invalid={isInvalid}>
-                    <FieldLabel htmlFor={field.name}>Ghi chú</FieldLabel>
-                    <Textarea
-                      id={field.name}
-                      name={field.name}
-                      rows={2}
-                      value={field.state.value ?? ''}
-                      onBlur={field.handleBlur}
-                      onChange={(event) => field.handleChange(event.target.value || null)}
-                      aria-invalid={isInvalid}
-                    />
-                    {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-                  </Field>
-                )
-              }}
-            </form.Field>
-          </FieldGroup>
-
-          <DialogFooter className="pt-4">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Hủy
-            </Button>
-            <form.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting]}>
-              {([canSubmit, isSubmitting]) => (
-                <Button
-                  type="submit"
-                  disabled={!canSubmit || isSubmitting || updateMutation.isPending}
-                >
-                  {isSubmitting || updateMutation.isPending ? 'Đang xử lý…' : 'Lưu thay đổi'}
-                </Button>
-              )}
-            </form.Subscribe>
-          </DialogFooter>
-        </form>
+            <DialogFooter className="pt-4">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                Hủy
+              </Button>
+              <form.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting]}>
+                {([canSubmit, isSubmitting]) => (
+                  <Button
+                    type="submit"
+                    disabled={!canSubmit || isSubmitting || updateMutation.isPending}
+                  >
+                    {isSubmitting || updateMutation.isPending ? 'Đang xử lý…' : 'Lưu thay đổi'}
+                  </Button>
+                )}
+              </form.Subscribe>
+            </DialogFooter>
+          </form>
+        </CatalogRelationProvider>
       </DialogContent>
     </Dialog>
   )

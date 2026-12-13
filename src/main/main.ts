@@ -13,6 +13,7 @@ import { PartnersRepo } from './database/partners.repo'
 import { IncomingDocumentsRepo } from './database/incoming-documents.repo'
 import { OutgoingDocumentsRepo } from './database/outgoing-documents.repo'
 import { RequirementRepo } from './database/requirement.repo'
+import { StatisticsRepo } from './database/statistics.repo'
 import { registerDatabaseIpcHandlers } from './database/database-ipc-handler'
 
 function createWindow(): void {
@@ -87,6 +88,7 @@ app.whenReady().then(async () => {
   IncomingDocumentsRepo()
   OutgoingDocumentsRepo()
   RequirementRepo()
+  StatisticsRepo()
 
   // IPC test
   ipcMain.on('ping', () => console.log('pong'))

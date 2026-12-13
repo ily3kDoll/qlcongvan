@@ -1,5 +1,16 @@
 import { OutgoingDocumentsData } from '@shared/type'
 
+export const OUTGOING_RELATION_FIELDS = {
+  type: { idField: 'type_id', nameField: 'type_name' },
+  department: { idField: 'department_id', nameField: 'department_name' },
+  signer: { idField: 'nguoi_ky_id', nameField: 'signer_name' },
+  urgency: { idField: 'urgency_id', nameField: 'urgency_name' },
+  confidentiality: { idField: 'confidentiality_id', nameField: 'confidentiality_name' },
+  delivery: { idField: 'delivery_id', nameField: 'delivery_name' }
+} as const
+
+export type OutgoingRelationKey = keyof typeof OUTGOING_RELATION_FIELDS
+
 export function getDocumentStatus(document: Partial<OutgoingDocumentsData>): {
   label: string
   className: string

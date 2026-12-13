@@ -28,6 +28,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
+import { hasIncomingAssignee } from '@/pages/expertise/incoming-documents/incoming-documents-utils'
 import { IncomingDocumentFormModal } from './incoming-document-edit-form'
 import { OutgoingDocumentFormModal } from './outgoing-document-form-modal'
 
@@ -84,7 +85,7 @@ const CURRENT_YEAR = new Date().getFullYear()
 const YEARS = Array.from({ length: 8 }, (_, idx) => String(CURRENT_YEAR - 5 + idx))
 
 const getIncomingDocumentStatus = (doc: Partial<IncomingDocumentsData>): DocumentStatusInfo => {
-  if (!doc.don_vi_chu_tri?.trim() && !doc.nguoi_xu_ly?.trim()) {
+  if (!hasIncomingAssignee(doc)) {
     return {
       key: 'unassigned',
       label: 'Chưa giao',
@@ -160,7 +161,7 @@ const buildScheduleParams = (
   dateField: 'ngay_den' | 'ngay_ban_hanh',
   selectedYear: string,
   selectedMonth: string,
-  selectedDepartment: string
+  departmentFilter: { field: string; value: string } | null
 ): DocumentListParams => {
   const filters: Array<{ field: string; value: string }> = []
 
@@ -172,8 +173,8 @@ const buildScheduleParams = (
     filters.push({ field: `${dateField}_month`, value: selectedMonth })
   }
 
-  if (selectedDepartment !== 'all') {
-    filters.push({ field: 'don_vi_chu_tri', value: selectedDepartment })
+  if (departmentFilter) {
+    filters.push(departmentFilter)
   }
 
   return {
@@ -198,14 +199,20 @@ export function Schedule(): React.JSX.Element {
   const { data: departmentsRes } = useDepartments({ page: 1, limit: 1000 })
   const departments = departmentsRes?.data ?? []
 
+  const departmentFilter = useMemo(
+    () =>
+      selectedDepartment !== 'all' ? { field: 'department_id', value: selectedDepartment } : null,
+    [selectedDepartment]
+  )
+
   const incomingParams = useMemo(
-    () => buildScheduleParams('ngay_den', selectedYear, selectedMonth, selectedDepartment),
-    [selectedYear, selectedMonth, selectedDepartment]
+    () => buildScheduleParams('ngay_den', selectedYear, selectedMonth, departmentFilter),
+    [selectedYear, selectedMonth, departmentFilter]
   )
 
   const outgoingParams = useMemo(
-    () => buildScheduleParams('ngay_ban_hanh', selectedYear, selectedMonth, selectedDepartment),
-    [selectedYear, selectedMonth, selectedDepartment]
+    () => buildScheduleParams('ngay_ban_hanh', selectedYear, selectedMonth, departmentFilter),
+    [selectedYear, selectedMonth, departmentFilter]
   )
 
   const { data: incomingDocuments } = useIncomingDocuments(incomingParams)
@@ -360,11 +367,13 @@ export function Schedule(): React.JSX.Element {
             <SelectContent>
               <SelectGroup>
                 <SelectItem value="all">Tất cả đơn vị</SelectItem>
-                {departments.map((dept) => (
-                  <SelectItem key={dept.id} value={dept.ten_don_vi}>
-                    {dept.ten_don_vi}
-                  </SelectItem>
-                ))}
+                {departments.map((dept) =>
+                  dept.id !== undefined ? (
+                    <SelectItem key={dept.id} value={String(dept.id)}>
+                      {dept.ten_don_vi}
+                    </SelectItem>
+                  ) : null
+                )}
               </SelectGroup>
             </SelectContent>
           </Select>

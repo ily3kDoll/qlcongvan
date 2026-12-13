@@ -13,16 +13,17 @@ import {
   TableRow
 } from '@/components/ui/table'
 import {
-  ConfidentialityQuickFillInput,
-  DeliveryMethodQuickFillInput,
-  DepartmentQuickFillInput,
-  DocumentTypeQuickFillInput,
-  PeopleQuickFillInput,
-  UrgencyQuickFillInput
-} from '@/components/catalog-quick-fill-input'
+  ConfidentialityRelationInput,
+  DeliveryMethodRelationInput,
+  DepartmentRelationInput,
+  DocumentTypeRelationInput,
+  SignerRelationInput,
+  UrgencyRelationInput
+} from '@/components/catalog-relation-combobox'
+import { type RelationComboboxValue } from '@/components/ui/relation-combobox'
 import { cn } from '@/lib/utils'
 import { OutgoingDocumentsData } from '@shared/type'
-import { getDocumentStatus } from './outgoing-documents-utils'
+import { getDocumentStatus, type OutgoingRelationKey } from './outgoing-documents-utils'
 
 export type EditableOutgoingDocument = OutgoingDocumentsData & { isNew?: boolean }
 export type EditableField = keyof Omit<OutgoingDocumentsData, 'id' | 'created_at'>
@@ -37,6 +38,11 @@ type OutgoingDocumentsTableProps = {
   isError: boolean
   getDocumentWithDraft: (document: EditableOutgoingDocument) => EditableOutgoingDocument
   onChange: (id: number | undefined, field: EditableField, value: string | null | number) => void
+  onRelationChange: (
+    id: number | undefined,
+    relation: OutgoingRelationKey,
+    value: RelationComboboxValue
+  ) => void
   onCancel: (id: number | undefined) => void
   onDownloadWord: (document: EditableOutgoingDocument) => void
 }
@@ -56,6 +62,11 @@ interface DocumentTableRowProps {
   isActiveEditing: boolean
   rowErrors?: Partial<Record<EditableField, string>>
   onChange: (id: number | undefined, field: EditableField, value: string | null | number) => void
+  onRelationChange: (
+    id: number | undefined,
+    relation: OutgoingRelationKey,
+    value: RelationComboboxValue
+  ) => void
   onCancel: (id: number | undefined) => void
   onDownloadWord: (document: EditableOutgoingDocument) => void
 }
@@ -66,6 +77,7 @@ const DocumentTableRow = memo(function DocumentTableRow({
   isActiveEditing,
   rowErrors,
   onChange,
+  onRelationChange,
   onCancel,
   onDownloadWord
 }: DocumentTableRowProps): JSX.Element {
@@ -128,13 +140,13 @@ const DocumentTableRow = memo(function DocumentTableRow({
         />
       </TableCell>
       <TableCell>
-        <DocumentTypeQuickFillInput
-          id={`outgoing-${row.id}-loai-van-ban`}
+        <DocumentTypeRelationInput
+          id={`outgoing-${row.id}-type`}
           aria-label="Loại văn bản"
-          value={row.loai_van_ban ?? ''}
-          onValueChange={(value) => onChange(row.id, 'loai_van_ban', value)}
+          value={{ id: row.type_id ?? null, label: row.type_name ?? null }}
+          onValueChange={(value) => onRelationChange(row.id, 'type', value)}
           placeholder="Loại văn bản…"
-          invalid={Boolean(rowErrors?.loai_van_ban)}
+          invalid={Boolean(rowErrors?.type_id || rowErrors?.type_name)}
         />
       </TableCell>
       <TableCell>
@@ -147,55 +159,56 @@ const DocumentTableRow = memo(function DocumentTableRow({
         />
       </TableCell>
       <TableCell>
-        <DepartmentQuickFillInput
-          id={`outgoing-${row.id}-don-vi-chu-tri`}
+        <DepartmentRelationInput
+          id={`outgoing-${row.id}-department`}
           aria-label="Đơn vị soạn thảo"
-          value={row.don_vi_chu_tri ?? ''}
-          onValueChange={(value) => onChange(row.id, 'don_vi_chu_tri', value)}
+          value={{ id: row.department_id ?? null, label: row.department_name ?? null }}
+          onValueChange={(value) => onRelationChange(row.id, 'department', value)}
           placeholder="Đơn vị soạn thảo…"
-          invalid={Boolean(rowErrors?.don_vi_chu_tri)}
+          invalid={Boolean(rowErrors?.department_id || rowErrors?.department_name)}
         />
       </TableCell>
       <TableCell>
-        <PeopleQuickFillInput
-          id={`outgoing-${row.id}-nguoi-ky`}
+        <SignerRelationInput
+          id={`outgoing-${row.id}-signer`}
           aria-label="Người ký"
-          value={row.nguoi_ky ?? ''}
-          onValueChange={(value) => onChange(row.id, 'nguoi_ky', value)}
+          value={{ id: row.nguoi_ky_id ?? null, label: row.signer_name ?? null }}
+          preferredDepartmentId={row.department_id ?? null}
+          onValueChange={(value) => onRelationChange(row.id, 'signer', value)}
           placeholder="Người ký…"
-          invalid={Boolean(rowErrors?.nguoi_ky)}
+          invalid={Boolean(rowErrors?.nguoi_ky_id || rowErrors?.signer_name)}
         />
       </TableCell>
       <TableCell>{renderInput('kinh_gui', 'Kính gửi', row.kinh_gui)}</TableCell>
       <TableCell>{renderInput('noi_nhan', 'Nơi nhận', row.noi_nhan)}</TableCell>
       <TableCell>
-        <UrgencyQuickFillInput
-          id={`outgoing-${row.id}-do-khan`}
+        <UrgencyRelationInput
+          id={`outgoing-${row.id}-urgency`}
           aria-label="Độ khẩn"
-          value={row.do_khan ?? ''}
-          onValueChange={(value) => onChange(row.id, 'do_khan', value)}
+          value={{ id: row.urgency_id ?? null, label: row.urgency_name ?? null }}
+          onValueChange={(value) => onRelationChange(row.id, 'urgency', value)}
           placeholder="Độ khẩn…"
-          invalid={Boolean(rowErrors?.do_khan)}
+          invalid={Boolean(rowErrors?.urgency_id || rowErrors?.urgency_name)}
         />
       </TableCell>
       <TableCell>
-        <ConfidentialityQuickFillInput
-          id={`outgoing-${row.id}-do-mat`}
+        <ConfidentialityRelationInput
+          id={`outgoing-${row.id}-confidentiality`}
           aria-label="Độ mật"
-          value={row.do_mat ?? ''}
-          onValueChange={(value) => onChange(row.id, 'do_mat', value)}
+          value={{ id: row.confidentiality_id ?? null, label: row.confidentiality_name ?? null }}
+          onValueChange={(value) => onRelationChange(row.id, 'confidentiality', value)}
           placeholder="Độ mật…"
-          invalid={Boolean(rowErrors?.do_mat)}
+          invalid={Boolean(rowErrors?.confidentiality_id || rowErrors?.confidentiality_name)}
         />
       </TableCell>
       <TableCell>
-        <DeliveryMethodQuickFillInput
-          id={`outgoing-${row.id}-hinh-thuc-gui`}
+        <DeliveryMethodRelationInput
+          id={`outgoing-${row.id}-delivery`}
           aria-label="Phương thức gửi"
-          value={row.hinh_thuc_gui ?? ''}
-          onValueChange={(value) => onChange(row.id, 'hinh_thuc_gui', value)}
+          value={{ id: row.delivery_id ?? null, label: row.delivery_name ?? null }}
+          onValueChange={(value) => onRelationChange(row.id, 'delivery', value)}
           placeholder="Phương thức gửi…"
-          invalid={Boolean(rowErrors?.hinh_thuc_gui)}
+          invalid={Boolean(rowErrors?.delivery_id || rowErrors?.delivery_name)}
         />
       </TableCell>
       <TableCell>
@@ -264,6 +277,7 @@ export function OutgoingDocumentsTable({
   isError,
   getDocumentWithDraft,
   onChange,
+  onRelationChange,
   onCancel,
   onDownloadWord
 }: OutgoingDocumentsTableProps): JSX.Element {
@@ -328,6 +342,7 @@ export function OutgoingDocumentsTable({
                   isActiveEditing={rowId === activeEditingId}
                   rowErrors={rowId !== undefined ? validationErrors[rowId] : undefined}
                   onChange={onChange}
+                  onRelationChange={onRelationChange}
                   onCancel={onCancel}
                   onDownloadWord={onDownloadWord}
                 />

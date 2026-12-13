@@ -13,17 +13,18 @@ import {
   TableRow
 } from '@/components/ui/table'
 import {
-  ConfidentialityQuickFillInput,
-  DepartmentQuickFillInput,
-  DocumentTypeQuickFillInput,
-  PartnerQuickFillInput,
-  PeopleQuickFillInput,
-  RequirementQuickFillInput,
-  UrgencyQuickFillInput
-} from '@/components/catalog-quick-fill-input'
+  ConfidentialityRelationInput,
+  DepartmentRelationInput,
+  DocumentTypeRelationInput,
+  PartnerRelationInput,
+  PeopleRelationInput,
+  RequirementRelationInput,
+  UrgencyRelationInput
+} from '@/components/catalog-relation-combobox'
+import { type RelationComboboxValue } from '@/components/ui/relation-combobox'
 import { cn } from '@/lib/utils'
 import { IncomingDocumentsData } from '@shared/type'
-import { getIncomingDocumentStatus } from './incoming-documents-utils'
+import { getIncomingDocumentStatus, type IncomingRelationKey } from './incoming-documents-utils'
 
 export type EditableIncomingDocument = IncomingDocumentsData & { isNew?: boolean }
 export type EditableIncomingField = keyof Omit<IncomingDocumentsData, 'id' | 'created_at'>
@@ -42,6 +43,11 @@ interface IncomingDocumentRowProps {
     field: EditableIncomingField,
     value: string | number | null
   ) => void
+  onRelationChange: (
+    id: number | undefined,
+    relation: IncomingRelationKey,
+    value: RelationComboboxValue
+  ) => void
   onCancel: (id: number | undefined) => void
   onDownloadWord: (row: EditableIncomingDocument) => void
 }
@@ -52,6 +58,7 @@ const IncomingDocumentRow = memo(function IncomingDocumentRow({
   isActiveEditing,
   rowErrors,
   onChange,
+  onRelationChange,
   onCancel,
   onDownloadWord
 }: IncomingDocumentRowProps): JSX.Element {
@@ -110,13 +117,13 @@ const IncomingDocumentRow = memo(function IncomingDocumentRow({
 
       {/* VĂN BẢN ĐẾN */}
       <TableCell>
-        <PartnerQuickFillInput
-          id={`incoming-${row.id}-co-quan-gui`}
+        <PartnerRelationInput
+          id={`incoming-${row.id}-partner`}
           aria-label="Cơ quan gửi"
-          value={row.co_quan_gui ?? ''}
-          onValueChange={(value) => onChange(row.id, 'co_quan_gui', value)}
+          value={{ id: row.partner_id ?? null, label: row.partner_name ?? null }}
+          onValueChange={(value) => onRelationChange(row.id, 'partner', value)}
           placeholder="Cơ quan gửi…"
-          invalid={Boolean(rowErrors?.co_quan_gui)}
+          invalid={Boolean(rowErrors?.partner_id || rowErrors?.partner_name)}
         />
       </TableCell>
 
@@ -142,13 +149,13 @@ const IncomingDocumentRow = memo(function IncomingDocumentRow({
       </TableCell>
 
       <TableCell>
-        <DocumentTypeQuickFillInput
-          id={`incoming-${row.id}-loai-van-ban`}
+        <DocumentTypeRelationInput
+          id={`incoming-${row.id}-type`}
           aria-label="Loại văn bản"
-          value={row.loai_van_ban ?? ''}
-          onValueChange={(value) => onChange(row.id, 'loai_van_ban', value)}
+          value={{ id: row.type_id ?? null, label: row.type_name ?? null }}
+          onValueChange={(value) => onRelationChange(row.id, 'type', value)}
           placeholder="Loại văn bản…"
-          invalid={Boolean(rowErrors?.loai_van_ban)}
+          invalid={Boolean(rowErrors?.type_id || rowErrors?.type_name)}
         />
       </TableCell>
 
@@ -163,36 +170,36 @@ const IncomingDocumentRow = memo(function IncomingDocumentRow({
       </TableCell>
 
       <TableCell className="text-center">
-        <UrgencyQuickFillInput
-          id={`incoming-${row.id}-do-khan`}
+        <UrgencyRelationInput
+          id={`incoming-${row.id}-urgency`}
           aria-label="Độ khẩn"
-          value={row.do_khan ?? ''}
-          onValueChange={(value) => onChange(row.id, 'do_khan', value)}
+          value={{ id: row.urgency_id ?? null, label: row.urgency_name ?? null }}
+          onValueChange={(value) => onRelationChange(row.id, 'urgency', value)}
           placeholder="Độ khẩn…"
-          invalid={Boolean(rowErrors?.do_khan)}
+          invalid={Boolean(rowErrors?.urgency_id || rowErrors?.urgency_name)}
         />
       </TableCell>
 
       <TableCell className="text-center">
-        <ConfidentialityQuickFillInput
-          id={`incoming-${row.id}-do-mat`}
+        <ConfidentialityRelationInput
+          id={`incoming-${row.id}-confidentiality`}
           aria-label="Độ mật"
-          value={row.do_mat ?? ''}
-          onValueChange={(value) => onChange(row.id, 'do_mat', value)}
+          value={{ id: row.confidentiality_id ?? null, label: row.confidentiality_name ?? null }}
+          onValueChange={(value) => onRelationChange(row.id, 'confidentiality', value)}
           placeholder="Độ mật…"
-          invalid={Boolean(rowErrors?.do_mat)}
+          invalid={Boolean(rowErrors?.confidentiality_id || rowErrors?.confidentiality_name)}
         />
       </TableCell>
 
       {/* GIAO VÀ XỬ LÝ */}
       <TableCell>
-        <RequirementQuickFillInput
-          id={`incoming-${row.id}-yeu-cau`}
+        <RequirementRelationInput
+          id={`incoming-${row.id}-requirement`}
           aria-label="Yêu cầu"
-          value={row.yeu_cau ?? ''}
-          onValueChange={(value) => onChange(row.id, 'yeu_cau', value)}
+          value={{ id: row.requirement_id ?? null, label: row.requirement_name ?? null }}
+          onValueChange={(value) => onRelationChange(row.id, 'requirement', value)}
           placeholder="Yêu cầu…"
-          invalid={Boolean(rowErrors?.yeu_cau)}
+          invalid={Boolean(rowErrors?.requirement_id || rowErrors?.requirement_name)}
         />
       </TableCell>
 
@@ -207,24 +214,25 @@ const IncomingDocumentRow = memo(function IncomingDocumentRow({
       </TableCell>
 
       <TableCell className="text-center">
-        <DepartmentQuickFillInput
-          id={`incoming-${row.id}-don-vi-chu-tri`}
+        <DepartmentRelationInput
+          id={`incoming-${row.id}-department`}
           aria-label="Đơn vị chủ trì"
-          value={row.don_vi_chu_tri ?? ''}
-          onValueChange={(value) => onChange(row.id, 'don_vi_chu_tri', value)}
+          value={{ id: row.department_id ?? null, label: row.department_name ?? null }}
+          onValueChange={(value) => onRelationChange(row.id, 'department', value)}
           placeholder="Đơn vị chủ trì…"
-          invalid={Boolean(rowErrors?.don_vi_chu_tri)}
+          invalid={Boolean(rowErrors?.department_id || rowErrors?.department_name)}
         />
       </TableCell>
 
       <TableCell>
-        <PeopleQuickFillInput
-          id={`incoming-${row.id}-nguoi-xu-ly`}
+        <PeopleRelationInput
+          id={`incoming-${row.id}-people`}
           aria-label="Người xử lý"
-          value={row.nguoi_xu_ly ?? ''}
-          onValueChange={(value) => onChange(row.id, 'nguoi_xu_ly', value)}
+          value={{ id: row.people_id ?? null, label: row.people_name ?? null }}
+          preferredDepartmentId={row.department_id ?? null}
+          onValueChange={(value) => onRelationChange(row.id, 'people', value)}
           placeholder="Người xử lý…"
-          invalid={Boolean(rowErrors?.nguoi_xu_ly)}
+          invalid={Boolean(rowErrors?.people_id || rowErrors?.people_name)}
         />
       </TableCell>
 
@@ -300,6 +308,11 @@ interface IncomingDocumentsTableProps {
     field: EditableIncomingField,
     value: string | number | null
   ) => void
+  onRelationChange: (
+    id: number | undefined,
+    relation: IncomingRelationKey,
+    value: RelationComboboxValue
+  ) => void
   onCancel: (id: number | undefined) => void
   onDownloadWord: (row: EditableIncomingDocument) => void
 }
@@ -313,6 +326,7 @@ export function IncomingDocumentsTable({
   isError,
   getDocumentWithDraft,
   onChange,
+  onRelationChange,
   onCancel,
   onDownloadWord
 }: IncomingDocumentsTableProps): JSX.Element {
@@ -418,6 +432,7 @@ export function IncomingDocumentsTable({
                   isActiveEditing={rowId === activeEditingId}
                   rowErrors={rowId !== undefined ? validationErrors[rowId] : undefined}
                   onChange={onChange}
+                  onRelationChange={onRelationChange}
                   onCancel={onCancel}
                   onDownloadWord={onDownloadWord}
                 />

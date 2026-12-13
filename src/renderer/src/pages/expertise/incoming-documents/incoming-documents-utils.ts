@@ -1,11 +1,30 @@
 import { getDaysDiffFromToday } from '@/lib/date'
 import { IncomingDocumentsData } from '@shared/type'
 
+export const INCOMING_RELATION_FIELDS = {
+  partner: { idField: 'partner_id', nameField: 'partner_name' },
+  type: { idField: 'type_id', nameField: 'type_name' },
+  urgency: { idField: 'urgency_id', nameField: 'urgency_name' },
+  confidentiality: { idField: 'confidentiality_id', nameField: 'confidentiality_name' },
+  delivery: { idField: 'delivery_id', nameField: 'delivery_name' },
+  requirement: { idField: 'requirement_id', nameField: 'requirement_name' },
+  department: { idField: 'department_id', nameField: 'department_name' },
+  people: { idField: 'people_id', nameField: 'people_name' }
+} as const
+
+export type IncomingRelationKey = keyof typeof INCOMING_RELATION_FIELDS
+
+export function hasIncomingAssignee(doc: Partial<IncomingDocumentsData>): boolean {
+  return Boolean(
+    doc.department_id || doc.department_name?.trim() || doc.people_id || doc.people_name?.trim()
+  )
+}
+
 export function getIncomingDocumentStatus(doc: Partial<IncomingDocumentsData>): {
   label: string
   className: string
 } {
-  if (!doc.don_vi_chu_tri?.trim() && !doc.nguoi_xu_ly?.trim()) {
+  if (!hasIncomingAssignee(doc)) {
     return { label: 'Chưa giao xử lý', className: 'bg-slate-100 text-slate-700 border-slate-200' }
   }
 

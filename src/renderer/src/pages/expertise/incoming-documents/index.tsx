@@ -4,11 +4,14 @@ import { FileText, Plus, RefreshCw, Save, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { CatalogRelationProvider } from '@/components/catalog-relation-combobox'
+import { type RelationComboboxValue } from '@/components/ui/relation-combobox'
 import {
   useCreateIncomingDocument,
   useIncomingDocuments,
   useUpdateIncomingDocument
 } from '@/apis/incoming-documents'
+import { incomingDocumentsSchema } from '@/schemas/incoming-documents'
 import { IncomingDocumentsData } from '@shared/type'
 import { cn } from '@/lib/utils'
 import { downloadDocx, type DocxField } from '@/lib/docx-export'
@@ -25,24 +28,37 @@ import {
   type EditableIncomingField,
   type IncomingValidationErrors
 } from './incoming-documents-table'
+import {
+  hasIncomingAssignee,
+  INCOMING_RELATION_FIELDS,
+  type IncomingRelationKey
+} from './incoming-documents-utils'
 
 const createEmptyDocument = (soDen: number): EditableIncomingDocument => ({
   id: -Date.now(),
   isNew: true,
   so_den: soDen,
   ngay_den: getTodayDateInputValue(),
-  co_quan_gui: null,
+  partner_id: null,
+  partner_name: null,
   so_ky_hieu_goc: null,
   ngay_van_ban: null,
-  loai_van_ban: null,
+  type_id: null,
+  type_name: null,
   trich_yeu: null,
-  do_khan: null,
-  do_mat: null,
-  hinh_thuc_nhan: null,
-  yeu_cau: null,
+  urgency_id: null,
+  urgency_name: null,
+  confidentiality_id: null,
+  confidentiality_name: null,
+  delivery_id: null,
+  delivery_name: null,
+  requirement_id: null,
+  requirement_name: null,
   y_kien: null,
-  don_vi_chu_tri: null,
-  nguoi_xu_ly: null,
+  department_id: null,
+  department_name: null,
+  people_id: null,
+  people_name: null,
   han_xu_ly: null,
   ngay_hoan_thanh: null,
   ghi_chu: null
@@ -73,8 +89,11 @@ const getSaveErrorMessage = (error: unknown, isNew: boolean): string => {
   ) {
     return 'Số đến đã tồn tại. Vui lòng nhập số khác hoặc tải lại danh sách.'
   }
+  if (message.includes('value too long')) {
+    return 'Một trường danh mục hoặc văn bản vượt quá độ dài tối đa cho phép.'
+  }
   if (message.includes('duplicate key value') || message.includes('UNIQUE constraint failed')) {
-    return 'Dữ liệu bị trùng với văn bản đã có. Vui lòng kiểm tra lại.'
+    return 'Dữ liệu bị trùng với bản ghi đã có. Vui lòng kiểm tra lại.'
   }
 
   return isNew ? 'Có lỗi xảy ra khi tạo văn bản đến.' : 'Có lỗi xảy ra khi cập nhật văn bản đến.'
@@ -83,17 +102,17 @@ const getSaveErrorMessage = (error: unknown, isNew: boolean): string => {
 const getIncomingDocxFields = (document: IncomingDocumentsData): DocxField[] => [
   ['Số đến', document.so_den ?? ''],
   ['Ngày đến', formatDate(document.ngay_den)],
-  ['Cơ quan gửi', document.co_quan_gui ?? ''],
+  ['Cơ quan gửi', document.partner_name ?? ''],
   ['Số, ký hiệu gốc', document.so_ky_hieu_goc ?? ''],
   ['Ngày văn bản', formatDate(document.ngay_van_ban)],
-  ['Loại văn bản', document.loai_van_ban ?? ''],
+  ['Loại văn bản', document.type_name ?? ''],
   ['Trích yếu nội dung', document.trich_yeu ?? ''],
-  ['Độ khẩn', document.do_khan ?? ''],
-  ['Độ mật', document.do_mat ?? ''],
-  ['Yêu cầu', document.yeu_cau ?? ''],
+  ['Độ khẩn', document.urgency_name ?? ''],
+  ['Độ mật', document.confidentiality_name ?? ''],
+  ['Yêu cầu', document.requirement_name ?? ''],
   ['Ý kiến chỉ đạo', document.y_kien ?? ''],
-  ['Đơn vị chủ trì', document.don_vi_chu_tri ?? ''],
-  ['Người xử lý', document.nguoi_xu_ly ?? ''],
+  ['Đơn vị chủ trì', document.department_name ?? ''],
+  ['Người xử lý', document.people_name ?? ''],
   ['Hạn xử lý', formatDate(document.han_xu_ly)],
   ['Ngày hoàn thành', formatDate(document.ngay_hoan_thanh)],
   ['Kết quả/Ghi chú', document.ghi_chu ?? '']
@@ -198,6 +217,42 @@ export function IncomingDocuments(): JSX.Element {
     [newDocument?.id]
   )
 
+  const handleRelationChange = useCallback(
+    (id: number | undefined, relation: IncomingRelationKey, value: RelationComboboxValue): void => {
+      const { idField, nameField } = INCOMING_RELATION_FIELDS[relation]
+
+      if (typeof id === 'number') {
+        setValidationErrors((current) => {
+          if (!current[id]?.[idField] && !current[id]?.[nameField]) return current
+          const next = { ...current, [id]: { ...current[id] } }
+          delete next[id][idField]
+          delete next[id][nameField]
+          return next
+        })
+      }
+
+      const patch: Partial<IncomingDocumentsData> = {
+        [idField]: value.id,
+        [nameField]: value.label
+      }
+
+      if (id === newDocument?.id) {
+        if (typeof id === 'number') setActiveEditingId(id)
+        setNewDocument((document) => (document ? { ...document, ...patch } : document))
+        return
+      }
+
+      if (typeof id === 'number') {
+        setActiveEditingId(id)
+        setDrafts((current) => ({
+          ...current,
+          [id]: { ...current[id], ...patch }
+        }))
+      }
+    },
+    [newDocument?.id]
+  )
+
   const handleSave = async (row: EditableIncomingDocument): Promise<void> => {
     const rowId = row.id
     if (typeof rowId === 'number') {
@@ -244,17 +299,6 @@ export function IncomingDocuments(): JSX.Element {
       return
     }
 
-    if (document.so_ky_hieu_goc && document.so_ky_hieu_goc.trim().length > 100) {
-      if (typeof rowId === 'number') {
-        setValidationErrors((current) => ({
-          ...current,
-          [rowId]: { so_ky_hieu_goc: 'Số ký hiệu gốc tối đa 100 ký tự.' }
-        }))
-      }
-      toast.error('Số ký hiệu gốc tối đa 100 ký tự.')
-      return
-    }
-
     const invalidDateFields = (
       ['ngay_den', 'ngay_van_ban', 'han_xu_ly', 'ngay_hoan_thanh'] as const
     ).filter((field) => !isValidDateInputValue(document[field]))
@@ -269,6 +313,22 @@ export function IncomingDocuments(): JSX.Element {
         }))
       }
       toast.error('Các trường ngày phải có định dạng YYYY-MM-DD hợp lệ.')
+      return
+    }
+
+    const parsed = incomingDocumentsSchema.safeParse(document)
+    if (!parsed.success) {
+      const fieldErrors: Partial<Record<EditableIncomingField, string>> = {}
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] as EditableIncomingField | undefined
+        if (key && !fieldErrors[key]) {
+          fieldErrors[key] = issue.message
+        }
+      }
+      if (typeof rowId === 'number') {
+        setValidationErrors((current) => ({ ...current, [rowId]: fieldErrors }))
+      }
+      toast.error(parsed.error.issues[0]?.message ?? 'Dữ liệu văn bản không hợp lệ.')
       return
     }
 
@@ -362,7 +422,7 @@ export function IncomingDocuments(): JSX.Element {
     documents.forEach((sourceRow) => {
       const row = getDocumentWithDraft(sourceRow)
 
-      if (!row.don_vi_chu_tri?.trim() && !row.nguoi_xu_ly?.trim()) {
+      if (!hasIncomingAssignee(row)) {
         chuaXuLy++
         return
       }
@@ -440,8 +500,8 @@ export function IncomingDocuments(): JSX.Element {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Nhập trực tiếp thông tin văn bản đến (có thể để trống bất kỳ trường nào). Bấm vào các ô danh
-        mục để hiển thị gợi ý nhập nhanh.
+        Nhập trực tiếp thông tin văn bản đến (có thể để trống bất kỳ trường nào). Chọn danh mục có
+        sẵn hoặc gõ tên mới — hệ thống sẽ tự động tạo danh mục trước khi lưu.
       </p>
 
       <div className="flex items-center gap-2">
@@ -490,18 +550,21 @@ export function IncomingDocuments(): JSX.Element {
         </span>
       </div>
 
-      <IncomingDocumentsTable
-        documents={documents}
-        drafts={drafts}
-        activeEditingId={activeEditingId}
-        validationErrors={validationErrors}
-        isPending={incomingDocuments.isPending}
-        isError={incomingDocuments.isError}
-        getDocumentWithDraft={getDocumentWithDraft}
-        onChange={handleChange}
-        onCancel={handleCancel}
-        onDownloadWord={(row) => void handleDownloadWord(row)}
-      />
+      <CatalogRelationProvider>
+        <IncomingDocumentsTable
+          documents={documents}
+          drafts={drafts}
+          activeEditingId={activeEditingId}
+          validationErrors={validationErrors}
+          isPending={incomingDocuments.isPending}
+          isError={incomingDocuments.isError}
+          getDocumentWithDraft={getDocumentWithDraft}
+          onChange={handleChange}
+          onRelationChange={handleRelationChange}
+          onCancel={handleCancel}
+          onDownloadWord={(row) => void handleDownloadWord(row)}
+        />
+      </CatalogRelationProvider>
 
       <div className="flex items-center justify-between text-sm text-muted-foreground">
         <span>

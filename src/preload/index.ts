@@ -11,7 +11,8 @@ import {
   UrgencyLevelsData,
   IncomingDocumentsData,
   OutgoingDocumentsData,
-  RequirementData
+  RequirementData,
+  DocumentStatisticsParams
 } from '../shared/type'
 
 export type DbActionResult =
@@ -235,6 +236,10 @@ const api = {
 
     deleteMany: (ids: number[]) =>
       ipcRenderer.invoke(IPC_CHANNELS.OUTGOING_DOCUMENTS.DELETE_MANY, ids)
+  },
+  statistics: {
+    getOverview: (params?: DocumentStatisticsParams) =>
+      ipcRenderer.invoke(IPC_CHANNELS.STATISTICS.GET_OVERVIEW, params)
   }
 }
 
