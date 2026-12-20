@@ -11,8 +11,10 @@ import { useUrgencyLevels } from '@/apis/urgency-levels'
 import {
   RelationCombobox,
   type RelationComboboxOption,
-  type RelationComboboxProps
+  type RelationComboboxProps,
+  type RelationComboboxValue
 } from '@/components/ui/relation-combobox'
+import { resolveUrgencyColor } from '@shared/urgency-color'
 
 const CATALOG_LIST_PARAMS = { page: 1, limit: 1000 }
 
@@ -33,6 +35,11 @@ interface CatalogSlice {
   request: () => void
 }
 
+interface UrgencyCatalogSlice extends CatalogSlice {
+  daysByUrgencyId: Map<number, number>
+  colorByUrgencyId: Map<number, string | null>
+}
+
 interface PeopleCatalogSlice extends CatalogSlice {
   departmentByPersonId: Map<number, number | null>
   isSignerByPersonId: Map<number, boolean>
@@ -41,7 +48,7 @@ interface PeopleCatalogSlice extends CatalogSlice {
 interface CatalogRelationContextValue {
   partners: CatalogSlice
   documentTypes: CatalogSlice
-  urgencyLevels: CatalogSlice
+  urgencyLevels: UrgencyCatalogSlice
   confidentialityLevels: CatalogSlice
   deliveryMethods: CatalogSlice
   requirements: CatalogSlice
@@ -118,21 +125,28 @@ export function CatalogRelationProvider({ children }: { children: ReactNode }): 
     [documentTypesQuery.data?.data]
   )
 
-  const urgencyOptions = useMemo<RelationComboboxOption[]>(
-    () =>
-      (urgencyQuery.data?.data ?? []).flatMap((item) =>
-        typeof item.id === 'number'
-          ? [
-              {
-                id: item.id,
-                label: item.do_khan,
-                description: item.so_ngay_xu_ly > 0 ? `${item.so_ngay_xu_ly} ngày xử lý` : undefined
-              }
-            ]
-          : []
-      ),
-    [urgencyQuery.data?.data]
-  )
+  const { urgencyOptions, daysByUrgencyId, colorByUrgencyId } = useMemo(() => {
+    const options: RelationComboboxOption[] = []
+    const daysMap = new Map<number, number>()
+    const colorMap = new Map<number, string | null>()
+    for (const item of urgencyQuery.data?.data ?? []) {
+      if (typeof item.id !== 'number') continue
+      const resolvedColor = resolveUrgencyColor(item.mau_sac, item.so_ngay_xu_ly)
+      options.push({
+        id: item.id,
+        label: item.do_khan,
+        description: `${item.so_ngay_xu_ly} ngày xử lý`,
+        color: resolvedColor ?? undefined
+      })
+      daysMap.set(item.id, item.so_ngay_xu_ly)
+      colorMap.set(item.id, resolvedColor)
+    }
+    return {
+      urgencyOptions: options,
+      daysByUrgencyId: daysMap,
+      colorByUrgencyId: colorMap
+    }
+  }, [urgencyQuery.data?.data])
 
   const confidentialityOptions = useMemo<RelationComboboxOption[]>(
     () =>
@@ -212,6 +226,8 @@ export function CatalogRelationProvider({ children }: { children: ReactNode }): 
       },
       urgencyLevels: {
         options: urgencyOptions,
+        daysByUrgencyId,
+        colorByUrgencyId,
         isLoading: requested.urgencyLevels && urgencyQuery.isPending,
         isError: urgencyQuery.isError,
         request: () => requestCatalog('urgencyLevels')
@@ -259,6 +275,8 @@ export function CatalogRelationProvider({ children }: { children: ReactNode }): 
       documentTypesQuery.isPending,
       documentTypesQuery.isError,
       urgencyOptions,
+      daysByUrgencyId,
+      colorByUrgencyId,
       requested.urgencyLevels,
       urgencyQuery.isPending,
       urgencyQuery.isError,
@@ -323,8 +341,36 @@ export function DocumentTypeRelationInput(props: CatalogRelationInputProps): JSX
   )
 }
 
-export function UrgencyRelationInput(props: CatalogRelationInputProps): JSX.Element {
+export interface UrgencyRelationValue extends RelationComboboxValue {
+  days?: number | null
+  color?: string | null
+}
+
+type UrgencyRelationInputProps = Omit<CatalogRelationInputProps, 'onValueChange'> & {
+  onValueChange: (value: UrgencyRelationValue) => void
+}
+
+export function UrgencyRelationInput({
+  onValueChange,
+  ...props
+}: UrgencyRelationInputProps): JSX.Element {
   const { urgencyLevels } = useCatalogRelationContext()
+
+  const handleValueChange = useCallback(
+    (next: RelationComboboxValue): void => {
+      if (next.id !== null) {
+        onValueChange({
+          ...next,
+          days: urgencyLevels.daysByUrgencyId.get(next.id) ?? null,
+          color: urgencyLevels.colorByUrgencyId.get(next.id) ?? null
+        })
+        return
+      }
+      onValueChange({ ...next, days: null, color: null })
+    },
+    [onValueChange, urgencyLevels.daysByUrgencyId, urgencyLevels.colorByUrgencyId]
+  )
+
   return (
     <RelationCombobox
       {...props}
@@ -333,6 +379,7 @@ export function UrgencyRelationInput(props: CatalogRelationInputProps): JSX.Elem
       isLoading={urgencyLevels.isLoading}
       isError={urgencyLevels.isError}
       onOpenOptions={urgencyLevels.request}
+      onValueChange={handleValueChange}
     />
   )
 }

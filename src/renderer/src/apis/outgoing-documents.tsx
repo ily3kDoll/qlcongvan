@@ -25,16 +25,28 @@ export const outgoingDocumentsKeys = {
 type OutgoingDocumentSavePayload = Partial<Omit<OutgoingDocumentsData, 'id' | 'created_at'>>
 
 const RELATION_CACHE_KEYS = [
-  { idField: 'type_id', nameField: 'type_name', queryKey: documentTypeKeys.lists() },
-  { idField: 'department_id', nameField: 'department_name', queryKey: departmentKeys.lists() },
-  { idField: 'nguoi_ky_id', nameField: 'signer_name', queryKey: peopleKeys.lists() },
-  { idField: 'urgency_id', nameField: 'urgency_name', queryKey: urgencyLevelsKeys.lists() },
+  { idField: 'type_id', nameField: 'type_name', getQueryKey: () => documentTypeKeys.lists() },
+  {
+    idField: 'department_id',
+    nameField: 'department_name',
+    getQueryKey: () => departmentKeys.lists()
+  },
+  { idField: 'nguoi_ky_id', nameField: 'signer_name', getQueryKey: () => peopleKeys.lists() },
+  {
+    idField: 'urgency_id',
+    nameField: 'urgency_name',
+    getQueryKey: () => urgencyLevelsKeys.lists()
+  },
   {
     idField: 'confidentiality_id',
     nameField: 'confidentiality_name',
-    queryKey: confidentialityLevelsKeys.lists()
+    getQueryKey: () => confidentialityLevelsKeys.lists()
   },
-  { idField: 'delivery_id', nameField: 'delivery_name', queryKey: deliveryMethodsKeys.lists() }
+  {
+    idField: 'delivery_id',
+    nameField: 'delivery_name',
+    getQueryKey: () => deliveryMethodsKeys.lists()
+  }
 ] as const
 
 function invalidatePendingRelationCaches(payload: OutgoingDocumentSavePayload): void {
@@ -43,7 +55,7 @@ function invalidatePendingRelationCaches(payload: OutgoingDocumentSavePayload): 
     const hasId = typeof idValue === 'number' && idValue > 0
     const rawLabel = payload[relation.nameField]
     if (!hasId && typeof rawLabel === 'string' && rawLabel.trim().length > 0) {
-      queryClient.invalidateQueries({ queryKey: relation.queryKey })
+      queryClient.invalidateQueries({ queryKey: relation.getQueryKey() })
     }
   }
 }
@@ -111,7 +123,8 @@ export function useDeleteOutgoingDocument(): UseMutationResult<
   return useMutation({
     mutationFn: (id: number) =>
       window.api.outgoingDocuments.deleteOne(id) as Promise<{ success: boolean; id: number }>,
-    onSuccess: () => {
+    onSuccess: (_result, id) => {
+      queryClient.removeQueries({ queryKey: outgoingDocumentsKeys.detail(id) })
       queryClient.invalidateQueries({ queryKey: outgoingDocumentsKeys.lists() })
       queryClient.invalidateQueries({ queryKey: statisticsKeys.all })
     }

@@ -23,3 +23,29 @@ export function getDocumentStatus(document: Partial<OutgoingDocumentsData>): {
   }
   return { label: 'Đã gửi', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
 }
+
+export function formatOutgoingDocumentDeleteSummary(
+  doc?: Partial<OutgoingDocumentsData> | null
+): string {
+  if (!doc) return 'này'
+
+  const parts: string[] = []
+  if (doc.so_di != null) {
+    parts.push(`Số đi ${doc.so_di}`)
+  }
+  const soKyHieu = doc.so_ky_hieu?.trim()
+  if (soKyHieu) {
+    parts.push(`(${soKyHieu})`)
+  }
+  const trichYeu = doc.trich_yeu?.trim()
+  if (trichYeu) {
+    const truncated = trichYeu.length > 100 ? `${trichYeu.slice(0, 100)}…` : trichYeu
+    parts.push(`— "${truncated}"`)
+  }
+
+  if (parts.length > 0) {
+    return parts.join(' ')
+  }
+
+  return doc.id != null ? `#${doc.id}` : 'này'
+}

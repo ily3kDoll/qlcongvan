@@ -3,11 +3,13 @@ import type { JSX } from 'react'
 import { FileText, Plus, RefreshCw, Save, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { DeleteAlertModal } from '@/components/ui/delete-alert-modal'
 import { Input } from '@/components/ui/input'
 import { CatalogRelationProvider } from '@/components/catalog-relation-combobox'
 import { type RelationComboboxValue } from '@/components/ui/relation-combobox'
 import {
   useCreateOutgoingDocument,
+  useDeleteOutgoingDocument,
   useOutgoingDocuments,
   useUpdateOutgoingDocument
 } from '@/apis/outgoing-documents'
@@ -28,6 +30,7 @@ import {
   ValidationErrors
 } from './outgoing-documents-table'
 import {
+  formatOutgoingDocumentDeleteSummary,
   getDocumentStatus,
   OUTGOING_RELATION_FIELDS,
   type OutgoingRelationKey
@@ -105,6 +108,7 @@ export function OutgoingDocuments(): JSX.Element {
   const [drafts, setDrafts] = useState<Record<number, Partial<OutgoingDocumentsData>>>({})
   const [activeEditingId, setActiveEditingId] = useState<number | null>(null)
   const [validationErrors, setValidationErrors] = useState<ValidationErrors>({})
+  const [documentToDelete, setDocumentToDelete] = useState<EditableOutgoingDocument | null>(null)
 
   const outgoingDocuments = useOutgoingDocuments({
     page: pagination.page,
@@ -113,6 +117,7 @@ export function OutgoingDocuments(): JSX.Element {
   })
   const createMutation = useCreateOutgoingDocument()
   const updateMutation = useUpdateOutgoingDocument()
+  const deleteMutation = useDeleteOutgoingDocument()
 
   const documents = useMemo(
     () =>
@@ -370,6 +375,49 @@ export function OutgoingDocuments(): JSX.Element {
     [getDocumentWithDraft]
   )
 
+  const handleRequestDelete = useCallback((row: EditableOutgoingDocument): void => {
+    if (row.isNew || typeof row.id !== 'number') return
+    setDocumentToDelete(row)
+  }, [])
+
+  const handleConfirmDelete = async (): Promise<void> => {
+    const id = documentToDelete?.id
+    if (typeof id !== 'number') return
+
+    try {
+      const result = await deleteMutation.mutateAsync(id)
+      if (!result.success) {
+        toast.error('Không tìm thấy văn bản đi để xóa.')
+        setDocumentToDelete(null)
+        return
+      }
+
+      setDrafts((current) => {
+        if (!(id in current)) return current
+        const next = { ...current }
+        delete next[id]
+        return next
+      })
+      setValidationErrors((current) => {
+        if (!(id in current)) return current
+        const next = { ...current }
+        delete next[id]
+        return next
+      })
+      setActiveEditingId((current) => (current === id ? null : current))
+
+      if ((outgoingDocuments.data?.data.length ?? 0) <= 1 && pagination.page > 1) {
+        setPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))
+      }
+
+      setDocumentToDelete(null)
+      toast.success('Xóa văn bản đi thành công!')
+    } catch (error) {
+      console.error('Lỗi xóa văn bản đi:', error)
+      toast.error('Có lỗi xảy ra khi xóa văn bản đi.')
+    }
+  }
+
   const stats = useMemo(() => {
     const result = {
       total: outgoingDocuments.data?.pagination.total ?? documents.length,
@@ -479,6 +527,7 @@ export function OutgoingDocuments(): JSX.Element {
           onRelationChange={handleRelationChange}
           onCancel={handleCancel}
           onDownloadWord={(row) => void handleDownloadWord(row)}
+          onDelete={handleRequestDelete}
         />
       </CatalogRelationProvider>
 
@@ -536,6 +585,24 @@ export function OutgoingDocuments(): JSX.Element {
           </div>
         </div>
       ) : null}
+
+      <DeleteAlertModal
+        isOpen={Boolean(documentToDelete)}
+        onClose={() => setDocumentToDelete(null)}
+        onConfirm={() => void handleConfirmDelete()}
+        loading={deleteMutation.isPending}
+        confirmDelaySeconds={5}
+        title="Xóa công văn đi này?"
+        description={
+          <>
+            Bạn có chắc chắn muốn xóa công văn đi{' '}
+            <span className="font-semibold text-foreground">
+              {formatOutgoingDocumentDeleteSummary(documentToDelete)}
+            </span>
+            ? Hành động này không thể hoàn tác và dữ liệu sẽ bị xóa vĩnh viễn.
+          </>
+        }
+      />
     </div>
   )
 }

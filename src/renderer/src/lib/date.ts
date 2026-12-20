@@ -50,6 +50,25 @@ export const toDateInputValue = (value?: string | Date | null): string => {
 
 export const getTodayDateInputValue = (): string => toDateInputValue(new Date())
 
+export const addDaysToDateInputValue = (
+  baseDate: string | Date | null | undefined,
+  days: number
+): string | null => {
+  if (!Number.isFinite(days)) return null
+  const wholeDays = Math.trunc(days)
+  if (wholeDays < 0) return null
+
+  const parsedBase = parseLocalDate(baseDate) ?? parseLocalDate(getTodayDateInputValue())
+  if (!parsedBase) return null
+
+  const target = new Date(
+    parsedBase.getFullYear(),
+    parsedBase.getMonth(),
+    parsedBase.getDate() + wholeDays
+  )
+  return toDateInputValue(target)
+}
+
 export const isValidDateInputValue = (value?: string | null): boolean => {
   if (!value) return true
   return DATE_ONLY_REGEX.test(value) && parseLocalDate(value) !== null

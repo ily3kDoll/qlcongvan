@@ -86,6 +86,8 @@ const BASE_SELECT = `
     p.ten AS partner_name,
     t.ten_loai AS type_name,
     u.do_khan AS urgency_name,
+    u.mau_sac AS urgency_color,
+    u.so_ngay_xu_ly AS urgency_days,
     c.do_mat AS confidentiality_name,
     dl.hinh_thuc AS delivery_name,
     r.ten AS requirement_name,

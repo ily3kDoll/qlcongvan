@@ -12,12 +12,12 @@ import {
   IncomingDocumentsData,
   OutgoingDocumentsData,
   RequirementData,
-  DocumentStatisticsParams
+  DocumentStatisticsParams,
+  DatabaseImportMode,
+  DbActionResult
 } from '../shared/type'
 
-export type DbActionResult =
-  | { success: true; path?: string; filePath?: string }
-  | { success: false; canceled?: boolean; error?: string }
+export type { DbActionResult }
 
 // Custom APIs for renderer
 const api = {
@@ -27,7 +27,8 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.DATABASE.SELECT_STORAGE),
     exportData: (): Promise<DbActionResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.DATABASE.EXPORT_DATA),
-    importData: (): Promise<DbActionResult> => ipcRenderer.invoke(IPC_CHANNELS.DATABASE.IMPORT_DATA)
+    importData: (mode: DatabaseImportMode = 'merge'): Promise<DbActionResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DATABASE.IMPORT_DATA, mode)
   },
   confidentialityLevels: {
     getAll: (params?: {

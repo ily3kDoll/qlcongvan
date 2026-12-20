@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import type { JSX } from 'react'
-import { Download, X } from 'lucide-react'
+import { Download, Trash2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,6 +23,7 @@ import {
 import { type RelationComboboxValue } from '@/components/ui/relation-combobox'
 import { cn } from '@/lib/utils'
 import { OutgoingDocumentsData } from '@shared/type'
+import { resolveUrgencyColor } from '@shared/urgency-color'
 import { getDocumentStatus, type OutgoingRelationKey } from './outgoing-documents-utils'
 
 export type EditableOutgoingDocument = OutgoingDocumentsData & { isNew?: boolean }
@@ -45,6 +46,7 @@ type OutgoingDocumentsTableProps = {
   ) => void
   onCancel: (id: number | undefined) => void
   onDownloadWord: (document: EditableOutgoingDocument) => void
+  onDelete: (document: EditableOutgoingDocument) => void
 }
 
 const numericFields = new Set<EditableField>(['so_di', 'so_ban'])
@@ -69,6 +71,7 @@ interface DocumentTableRowProps {
   ) => void
   onCancel: (id: number | undefined) => void
   onDownloadWord: (document: EditableOutgoingDocument) => void
+  onDelete: (document: EditableOutgoingDocument) => void
 }
 
 const DocumentTableRow = memo(function DocumentTableRow({
@@ -79,7 +82,8 @@ const DocumentTableRow = memo(function DocumentTableRow({
   onChange,
   onRelationChange,
   onCancel,
-  onDownloadWord
+  onDownloadWord,
+  onDelete
 }: DocumentTableRowProps): JSX.Element {
   const status = getDocumentStatus(row)
   const pending = Boolean(row.isNew || hasDraft)
@@ -186,6 +190,7 @@ const DocumentTableRow = memo(function DocumentTableRow({
           id={`outgoing-${row.id}-urgency`}
           aria-label="Độ khẩn"
           value={{ id: row.urgency_id ?? null, label: row.urgency_name ?? null }}
+          accentColor={resolveUrgencyColor(row.urgency_color, row.urgency_days)}
           onValueChange={(value) => onRelationChange(row.id, 'urgency', value)}
           placeholder="Độ khẩn…"
           invalid={Boolean(rowErrors?.urgency_id || rowErrors?.urgency_name)}
@@ -224,15 +229,29 @@ const DocumentTableRow = memo(function DocumentTableRow({
       <TableCell>{renderInput('link_file', 'File đính kèm', row.link_file)}</TableCell>
       <TableCell>{renderInput('ghi_chu', 'Ghi chú', row.ghi_chu)}</TableCell>
       <TableCell className="text-center">
-        <div className="flex flex-wrap items-center justify-center gap-1">
+        <div className="flex items-center justify-center gap-1">
           {!row.isNew ? (
-            <Button size="sm" variant="outline" onClick={() => onDownloadWord(row)}>
-              <Download data-icon="inline-start" aria-hidden="true" />
-              Tải xuống
-            </Button>
+            <>
+              <Button type="button" size="sm" variant="outline" onClick={() => onDownloadWord(row)}>
+                <Download data-icon="inline-start" aria-hidden="true" />
+                Tải xuống
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => onDelete(row)}
+                aria-label={`Xóa văn bản đi ${row.so_di ?? row.id ?? ''}`}
+                title="Xóa văn bản"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 aria-hidden="true" className="size-4" />
+              </Button>
+            </>
           ) : null}
           {pending ? (
             <Button
+              type="button"
               size="sm"
               variant="ghost"
               aria-label={`Hủy thay đổi văn bản số ${row.so_di ?? ''}`}
@@ -279,7 +298,8 @@ export function OutgoingDocumentsTable({
   onChange,
   onRelationChange,
   onCancel,
-  onDownloadWord
+  onDownloadWord,
+  onDelete
 }: OutgoingDocumentsTableProps): JSX.Element {
   return (
     <div className="overflow-x-auto rounded-lg border" aria-busy={isLoading}>
@@ -305,7 +325,13 @@ export function OutgoingDocumentsTable({
           </TableRow>
           <TableRow className="bg-slate-50/80">
             {TABLE_HEADINGS.map((heading) => (
-              <TableHead key={heading} className="min-w-36 font-medium">
+              <TableHead
+                key={heading}
+                className={cn(
+                  'font-medium',
+                  heading === 'Thao tác' ? 'min-w-44 text-center' : 'min-w-36'
+                )}
+              >
                 {heading}
               </TableHead>
             ))}
@@ -345,6 +371,7 @@ export function OutgoingDocumentsTable({
                   onRelationChange={onRelationChange}
                   onCancel={onCancel}
                   onDownloadWord={onDownloadWord}
+                  onDelete={onDelete}
                 />
               )
             })

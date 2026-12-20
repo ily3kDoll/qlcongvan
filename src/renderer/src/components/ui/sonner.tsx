@@ -1,4 +1,4 @@
-import { useTheme } from 'next-themes'
+import { useTheme } from '@/components/theme/theme-context'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import {
   CircleCheckIcon,
@@ -8,8 +8,10 @@ import {
   Loader2Icon
 } from 'lucide-react'
 
-const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = 'system' } = useTheme()
+const Toaster = ({ ...props }: ToasterProps): React.JSX.Element => {
+  const {
+    state: { theme }
+  } = useTheme()
 
   return (
     <Sonner

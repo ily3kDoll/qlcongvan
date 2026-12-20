@@ -37,6 +37,8 @@ export const incomingDocumentsSchema = z.object({
 
   urgency_id: optionalPositiveId,
   urgency_name: optionalLabel(50, 'Độ khẩn'),
+  urgency_color: z.string().nullable().optional(),
+  urgency_days: z.number().int().min(0).nullable().optional(),
 
   confidentiality_id: optionalPositiveId,
   confidentiality_name: optionalLabel(50, 'Độ mật'),

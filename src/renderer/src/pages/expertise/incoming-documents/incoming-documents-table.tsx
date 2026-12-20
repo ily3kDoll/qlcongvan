@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import type { JSX } from 'react'
-import { Download, X } from 'lucide-react'
+import { Download, Trash2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,11 +19,12 @@ import {
   PartnerRelationInput,
   PeopleRelationInput,
   RequirementRelationInput,
-  UrgencyRelationInput
+  UrgencyRelationInput,
+  type UrgencyRelationValue
 } from '@/components/catalog-relation-combobox'
-import { type RelationComboboxValue } from '@/components/ui/relation-combobox'
 import { cn } from '@/lib/utils'
 import { IncomingDocumentsData } from '@shared/type'
+import { resolveUrgencyColor } from '@shared/urgency-color'
 import { getIncomingDocumentStatus, type IncomingRelationKey } from './incoming-documents-utils'
 
 export type EditableIncomingDocument = IncomingDocumentsData & { isNew?: boolean }
@@ -46,10 +47,11 @@ interface IncomingDocumentRowProps {
   onRelationChange: (
     id: number | undefined,
     relation: IncomingRelationKey,
-    value: RelationComboboxValue
+    value: UrgencyRelationValue
   ) => void
   onCancel: (id: number | undefined) => void
   onDownloadWord: (row: EditableIncomingDocument) => void
+  onDelete: (row: EditableIncomingDocument) => void
 }
 
 const IncomingDocumentRow = memo(function IncomingDocumentRow({
@@ -60,7 +62,8 @@ const IncomingDocumentRow = memo(function IncomingDocumentRow({
   onChange,
   onRelationChange,
   onCancel,
-  onDownloadWord
+  onDownloadWord,
+  onDelete
 }: IncomingDocumentRowProps): JSX.Element {
   const status = getIncomingDocumentStatus(row)
   const fieldErrorClass = (field: EditableIncomingField): string =>
@@ -174,6 +177,7 @@ const IncomingDocumentRow = memo(function IncomingDocumentRow({
           id={`incoming-${row.id}-urgency`}
           aria-label="Độ khẩn"
           value={{ id: row.urgency_id ?? null, label: row.urgency_name ?? null }}
+          accentColor={resolveUrgencyColor(row.urgency_color, row.urgency_days)}
           onValueChange={(value) => onRelationChange(row.id, 'urgency', value)}
           placeholder="Độ khẩn…"
           invalid={Boolean(rowErrors?.urgency_id || rowErrors?.urgency_name)}
@@ -266,20 +270,35 @@ const IncomingDocumentRow = memo(function IncomingDocumentRow({
       </TableCell>
 
       <TableCell className="text-center">
-        <div className="flex flex-wrap items-center justify-center gap-1">
+        <div className="flex items-center justify-center gap-1">
           {!row.isNew ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => onDownloadWord(row)}
-              title="Tải xuống Word"
-            >
-              <Download data-icon="inline-start" aria-hidden="true" />
-              Tải xuống
-            </Button>
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => onDownloadWord(row)}
+                title="Tải xuống Word"
+              >
+                <Download data-icon="inline-start" aria-hidden="true" />
+                Tải xuống
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => onDelete(row)}
+                aria-label={`Xóa văn bản đến ${row.so_den ?? row.id ?? ''}`}
+                title="Xóa văn bản"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 aria-hidden="true" className="size-4" />
+              </Button>
+            </>
           ) : null}
           {row.isNew || hasDraft ? (
             <Button
+              type="button"
               size="sm"
               variant="ghost"
               onClick={() => onCancel(row.id)}
@@ -311,10 +330,11 @@ interface IncomingDocumentsTableProps {
   onRelationChange: (
     id: number | undefined,
     relation: IncomingRelationKey,
-    value: RelationComboboxValue
+    value: UrgencyRelationValue
   ) => void
   onCancel: (id: number | undefined) => void
   onDownloadWord: (row: EditableIncomingDocument) => void
+  onDelete: (row: EditableIncomingDocument) => void
 }
 
 export function IncomingDocumentsTable({
@@ -328,7 +348,8 @@ export function IncomingDocumentsTable({
   onChange,
   onRelationChange,
   onCancel,
-  onDownloadWord
+  onDownloadWord,
+  onDelete
 }: IncomingDocumentsTableProps): JSX.Element {
   return (
     <div className="overflow-x-auto rounded-lg border">
@@ -397,7 +418,7 @@ export function IncomingDocumentsTable({
             <TableHead className="min-w-40 bg-[#FDE9DF] text-center font-medium text-[#D18B3E]">
               Kết quả/ghi chú
             </TableHead>
-            <TableHead className="w-36 text-center font-medium">Thao tác</TableHead>
+            <TableHead className="min-w-44 text-center font-medium">Thao tác</TableHead>
           </TableRow>
         </TableHeader>
 
@@ -435,6 +456,7 @@ export function IncomingDocumentsTable({
                   onRelationChange={onRelationChange}
                   onCancel={onCancel}
                   onDownloadWord={onDownloadWord}
+                  onDelete={onDelete}
                 />
               )
             })

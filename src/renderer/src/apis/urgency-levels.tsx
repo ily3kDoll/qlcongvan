@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QueryPagination, UrgencyLevelsData } from '@shared/type'
+import { incomingDocumentsKeys } from './incoming-documents'
+import { outgoingDocumentsKeys } from './outgoing-documents'
 
 export const urgencyLevelsKeys = {
   all: ['urgency-levels'] as const,
@@ -64,6 +66,8 @@ export function useUpdateUrgencyLevel() {
     }) => window.api.urgencyLevels.update(id, data),
     onSuccess: (updatedData, variables) => {
       queryClient.invalidateQueries({ queryKey: urgencyLevelsKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: incomingDocumentsKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: outgoingDocumentsKeys.lists() })
       queryClient.setQueryData(urgencyLevelsKeys.detail(variables.id), updatedData)
     }
   })

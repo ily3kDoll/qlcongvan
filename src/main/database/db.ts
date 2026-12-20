@@ -2,8 +2,21 @@ import { PGlite, types } from '@electric-sql/pglite'
 import { app } from 'electron'
 import { join } from 'path'
 import fs from 'fs'
+import { type DatabaseImportMode, type DatabaseMergeSummary } from '../../shared/type'
+import { getUrgencyColorByDays } from '../../shared/urgency-color'
+import { mergeDatabaseFromFile, validateBackupArchive } from './database-merge'
 
 let dbInstance: PGlite | null = null
+
+// DATE trả về chuỗi 'YYYY-MM-DD' thuần để tránh lệch ngày do chuyển đổi UTC <-> local.
+// TIMESTAMPTZ trả về ISO-8601 UTC string để đồng bộ với kiểu dữ liệu và hiển thị đúng múi giờ ở UI.
+export const PGLITE_PARSERS = {
+  [types.DATE]: (value: string) => value,
+  [types.TIMESTAMPTZ]: (value: string) => {
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? value : date.toISOString()
+  }
+}
 
 const configPath = join(app.getPath('userData'), 'storage-config.json')
 
@@ -27,20 +40,10 @@ export async function initDatabase(loadTarBlob?: Blob): Promise<PGlite> {
 
   const dbDir = getCurrentDbDir()
 
-  // DATE trả về chuỗi 'YYYY-MM-DD' thuần để tránh lệch ngày do chuyển đổi UTC <-> local.
-  // TIMESTAMPTZ trả về ISO-8601 UTC string để đồng bộ với kiểu dữ liệu và hiển thị đúng múi giờ ở UI.
-  const parsers = {
-    [types.DATE]: (value: string) => value,
-    [types.TIMESTAMPTZ]: (value: string) => {
-      const date = new Date(value)
-      return Number.isNaN(date.getTime()) ? value : date.toISOString()
-    }
-  }
-
   // Nếu có file backup (Blob), PGlite sẽ tự giải nén và ghi đè vào dbDir
   dbInstance = new PGlite({
     dataDir: dbDir,
-    parsers,
+    parsers: PGLITE_PARSERS,
     ...(loadTarBlob ? { loadDataDir: loadTarBlob } : {})
   })
 
@@ -97,21 +100,52 @@ export async function exportDatabaseToFile(targetFilePath: string): Promise<void
   fs.writeFileSync(targetFilePath, Buffer.from(arrayBuffer))
 }
 
-export async function importDatabaseFromFile(sourceFilePath: string): Promise<void> {
+export async function importDatabaseFromFile(
+  sourceFilePath: string,
+  mode: DatabaseImportMode = 'merge'
+): Promise<{ mode: DatabaseImportMode; summary?: DatabaseMergeSummary }> {
+  if (mode === 'merge') {
+    const targetDb = await getDb()
+    const summary = await mergeDatabaseFromFile(sourceFilePath, targetDb, PGLITE_PARSERS, initTable)
+    return { mode: 'merge', summary }
+  }
+
+  // Kiểm tra tính hợp lệ của file sao lưu trước khi đụng vào thư mục dữ liệu hiện tại
+  await validateBackupArchive(sourceFilePath, PGLITE_PARSERS, initTable)
+
   const fileBuffer = fs.readFileSync(sourceFilePath)
   const tarBlob = new Blob([fileBuffer])
   const currentDbDir = getCurrentDbDir()
+  const rollbackDir = `${currentDbDir}.__restore_rollback_${Date.now()}`
 
   // Đóng DB hiện tại
   await closeDatabase()
 
-  // Xóa thư mục pgdata cũ để tránh xung đột file khi giải nén bản backup mới
+  // Di chuyển thư mục pgdata cũ sang thư mục tạm để có thể khôi phục nếu giải nén thất bại
+  let movedOldDir = false
   if (fs.existsSync(currentDbDir)) {
-    fs.rmSync(currentDbDir, { recursive: true, force: true })
+    fs.renameSync(currentDbDir, rollbackDir)
+    movedOldDir = true
   }
 
-  // Khởi tạo lại PGlite với dữ liệu từ file backup
-  await initDatabase(tarBlob)
+  try {
+    // Khởi tạo lại PGlite với dữ liệu từ file backup
+    await initDatabase(tarBlob)
+    if (movedOldDir && fs.existsSync(rollbackDir)) {
+      fs.rmSync(rollbackDir, { recursive: true, force: true })
+    }
+    return { mode: 'overwrite' }
+  } catch (error) {
+    await closeDatabase()
+    if (fs.existsSync(currentDbDir)) {
+      fs.rmSync(currentDbDir, { recursive: true, force: true })
+    }
+    if (movedOldDir && fs.existsSync(rollbackDir)) {
+      fs.renameSync(rollbackDir, currentDbDir)
+    }
+    await initDatabase()
+    throw error
+  }
 }
 
 async function setLocalTimeZone(db: PGlite): Promise<void> {
@@ -185,7 +219,7 @@ async function migrateLegacyTables(db: PGlite): Promise<void> {
   }
 }
 
-async function initTable(db: PGlite): Promise<void> {
+export async function initTable(db: PGlite): Promise<void> {
   await migrateLegacyTables(db)
 
   // Có thể gộp tất cả câu lệnh DDL vào một lần gọi db.exec() để tối ưu tốc độ khởi tạo
@@ -255,6 +289,7 @@ async function initTable(db: PGlite): Promise<void> {
       id SERIAL PRIMARY KEY,
       do_khan VARCHAR(50) NOT NULL UNIQUE,
       so_ngay_xu_ly SMALLINT NOT NULL CHECK (so_ngay_xu_ly >= 0),
+      mau_sac VARCHAR(20),
       created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
       deleted_at TIMESTAMPTZ DEFAULT NULL
     );
@@ -334,4 +369,24 @@ async function initTable(db: PGlite): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_outgoing_documents_nguoi_ky
       ON outgoing_documents (nguoi_ky_id);
   `)
+
+  await migrateUrgencyColors(db)
+}
+
+async function migrateUrgencyColors(db: PGlite): Promise<void> {
+  await db.exec(`
+    ALTER TABLE urgency_levels
+    ADD COLUMN IF NOT EXISTS mau_sac VARCHAR(20);
+  `)
+
+  const missingColors = await db.query<{ id: number; so_ngay_xu_ly: number }>(
+    `SELECT id, so_ngay_xu_ly
+     FROM urgency_levels
+     WHERE mau_sac IS NULL OR TRIM(mau_sac) = ''`
+  )
+
+  for (const row of missingColors.rows) {
+    const color = getUrgencyColorByDays(row.so_ngay_xu_ly)
+    await db.query('UPDATE urgency_levels SET mau_sac = $1 WHERE id = $2', [color, row.id])
+  }
 }

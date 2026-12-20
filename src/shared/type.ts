@@ -142,3 +142,41 @@ export interface DocumentStatisticsData {
   byDepartment: DepartmentDocumentStat[]
   byDocumentType: DocumentTypeStat[]
 }
+
+export type DatabaseImportMode = 'merge' | 'overwrite'
+
+export interface DatabaseMergeEntityStats {
+  added: number
+  skipped: number
+  restored: number
+}
+
+export interface DatabaseMergeSummary {
+  incomingDocuments: DatabaseMergeEntityStats
+  outgoingDocuments: DatabaseMergeEntityStats
+  categories: {
+    departments: DatabaseMergeEntityStats
+    partners: DatabaseMergeEntityStats
+    people: DatabaseMergeEntityStats
+    documentTypes: DatabaseMergeEntityStats
+    urgencyLevels: DatabaseMergeEntityStats
+    confidentialityLevels: DatabaseMergeEntityStats
+    deliveryMethods: DatabaseMergeEntityStats
+    requirements: DatabaseMergeEntityStats
+  }
+  totals: {
+    added: number
+    skipped: number
+    restored: number
+  }
+}
+
+export type DbActionResult =
+  | {
+      success: true
+      path?: string
+      filePath?: string
+      mode?: DatabaseImportMode
+      summary?: DatabaseMergeSummary
+    }
+  | { success: false; canceled?: boolean; error?: string }

@@ -9,7 +9,12 @@ export const urgencyLevelsSchema = z.object({
     .number({ message: 'Số ngày xử lý phải là số' })
     .int({ message: 'Số ngày xử lý phải là số nguyên' })
     .min(0, { message: 'Số ngày xử lý không được nhỏ hơn 0' })
-    .max(32767, { message: 'Số ngày xử lý không được vượt quá 32767' })
+    .max(32767, { message: 'Số ngày xử lý không được vượt quá 32767' }),
+  mau_sac: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, { message: 'Mã màu phải có định dạng #RRGGBB' })
+    .nullable()
+    .optional()
 })
 
 export type UrgencyLevelsFormValues = z.infer<typeof urgencyLevelsSchema>

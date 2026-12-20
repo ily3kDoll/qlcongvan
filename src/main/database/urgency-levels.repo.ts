@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { IPC_CHANNELS } from '../../shared/constants'
 import { UrgencyLevelsData } from '../../shared/type'
+import { getUrgencyColorByDays, isValidHexColor } from '../../shared/urgency-color'
 import { getDb } from './db'
 
 export function UrgencyLevelsRepository(): void {
@@ -75,11 +76,14 @@ export function UrgencyLevelsRepository(): void {
     async (_, data: Omit<UrgencyLevelsData, 'id' | 'created_at' | 'deleted_at'>) => {
       try {
         const db = await getDb()
+        const resolvedColor = isValidHexColor(data.mau_sac)
+          ? data.mau_sac.trim().toLowerCase()
+          : getUrgencyColorByDays(data.so_ngay_xu_ly)
         const res = await db.query<UrgencyLevelsData>(
-          `INSERT INTO urgency_levels (do_khan, so_ngay_xu_ly, created_at)
-           VALUES ($1, $2, $3)
+          `INSERT INTO urgency_levels (do_khan, so_ngay_xu_ly, mau_sac, created_at)
+           VALUES ($1, $2, $3, $4)
            RETURNING *`,
-          [data.do_khan, data.so_ngay_xu_ly, new Date().toISOString()]
+          [data.do_khan, data.so_ngay_xu_ly, resolvedColor, new Date().toISOString()]
         )
         return res.rows[0]
       } catch (error) {
@@ -113,6 +117,17 @@ export function UrgencyLevelsRepository(): void {
         if (data.so_ngay_xu_ly !== undefined) {
           values.push(data.so_ngay_xu_ly)
           updates.push(`so_ngay_xu_ly = $${values.length}`)
+        }
+        if (data.mau_sac !== undefined) {
+          const normalizedColor = isValidHexColor(data.mau_sac)
+            ? data.mau_sac.trim().toLowerCase()
+            : data.so_ngay_xu_ly !== undefined
+              ? getUrgencyColorByDays(data.so_ngay_xu_ly)
+              : null
+          if (normalizedColor !== null) {
+            values.push(normalizedColor)
+            updates.push(`mau_sac = $${values.length}`)
+          }
         }
 
         if (updates.length === 0) {

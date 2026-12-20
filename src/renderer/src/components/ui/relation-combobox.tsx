@@ -11,6 +11,7 @@ import {
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
+import { hexToRgba, isValidHexColor } from '@shared/urgency-color'
 
 export interface RelationComboboxValue {
   id: number | null
@@ -21,6 +22,7 @@ export interface RelationComboboxOption {
   id: number
   label: string
   description?: string
+  color?: string
 }
 
 interface RelationComboboxContextValue {
@@ -32,6 +34,7 @@ interface RelationComboboxContextValue {
     options: RelationComboboxOption[]
     filteredOptions: RelationComboboxOption[]
     exactMatch: RelationComboboxOption | undefined
+    activeColor: string | null
     isPendingCreate: boolean
     isLoading: boolean
     isError: boolean
@@ -89,6 +92,7 @@ export interface RelationComboboxRootProps {
   invalid?: boolean
   disabled?: boolean
   maxLength?: number
+  accentColor?: string | null
   className?: string
   children: ReactNode
 }
@@ -108,6 +112,7 @@ function RelationComboboxRoot({
   invalid = false,
   disabled = false,
   maxLength,
+  accentColor,
   className,
   children
 }: RelationComboboxRootProps): JSX.Element {
@@ -138,6 +143,10 @@ function RelationComboboxRoot({
     ? optionIndex.byNormalizedLabel.get(normalizedInput)
     : undefined
   const isPendingCreate = Boolean(normalizedInput) && value.id === null && !exactMatch
+  const activeColor =
+    (isValidHexColor(selectedOption?.color) ? selectedOption.color : null) ??
+    (isValidHexColor(exactMatch?.color) ? exactMatch.color : null) ??
+    (value.id !== null && isValidHexColor(accentColor) ? accentColor : null)
 
   const filteredOptions = useMemo(() => {
     if (!normalizedInput) return options
@@ -285,6 +294,7 @@ function RelationComboboxRoot({
       options,
       filteredOptions,
       exactMatch,
+      activeColor,
       isPendingCreate,
       isLoading,
       isError,
@@ -337,9 +347,29 @@ function RelationComboboxControl(): JSX.Element {
   const { state, actions, meta } = useRelationComboboxContext()
   const inputRef = useRef<HTMLInputElement | null>(null)
 
+  const activeColor = state.activeColor
+
   return (
     <PopoverAnchor asChild>
-      <InputGroup>
+      <InputGroup
+        style={
+          activeColor && !state.invalid
+            ? {
+                backgroundColor: hexToRgba(activeColor, 0.1),
+                borderColor: hexToRgba(activeColor, 0.45)
+              }
+            : undefined
+        }
+      >
+        {activeColor ? (
+          <InputGroupAddon align="inline-start">
+            <span
+              className="size-2 shrink-0 rounded-full"
+              style={{ backgroundColor: activeColor }}
+              aria-hidden="true"
+            />
+          </InputGroupAddon>
+        ) : null}
         <InputGroupInput
           ref={inputRef}
           id={meta.inputId}
@@ -462,13 +492,22 @@ function RelationComboboxContent({ className }: { className?: string }): JSX.Ele
                 onMouseEnter={() => actions.setHighlightedIndex(index)}
                 onClick={() => actions.handleSelectOption(option)}
               >
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate font-medium">{option.label}</span>
-                  {option.description ? (
-                    <span className="truncate text-[11px] text-muted-foreground">
-                      {option.description}
-                    </span>
+                <div className="flex min-w-0 items-center gap-2">
+                  {option.color ? (
+                    <span
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: option.color }}
+                      aria-hidden="true"
+                    />
                   ) : null}
+                  <div className="flex min-w-0 flex-col">
+                    <span className="truncate font-medium">{option.label}</span>
+                    {option.description ? (
+                      <span className="truncate text-[11px] text-muted-foreground">
+                        {option.description}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
                 {isSelected ? <Check className="size-3.5 shrink-0 text-primary" /> : null}
               </button>

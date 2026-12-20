@@ -1,13 +1,17 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { FileText, Plus, RefreshCw, Save, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { DeleteAlertModal } from '@/components/ui/delete-alert-modal'
 import { Input } from '@/components/ui/input'
-import { CatalogRelationProvider } from '@/components/catalog-relation-combobox'
-import { type RelationComboboxValue } from '@/components/ui/relation-combobox'
+import {
+  CatalogRelationProvider,
+  type UrgencyRelationValue
+} from '@/components/catalog-relation-combobox'
 import {
   useCreateIncomingDocument,
+  useDeleteIncomingDocument,
   useIncomingDocuments,
   useUpdateIncomingDocument
 } from '@/apis/incoming-documents'
@@ -29,8 +33,11 @@ import {
   type IncomingValidationErrors
 } from './incoming-documents-table'
 import {
+  calculateIncomingDeadline,
+  formatIncomingDocumentDeleteSummary,
   hasIncomingAssignee,
   INCOMING_RELATION_FIELDS,
+  shouldAutoRecalculateIncomingDeadline,
   type IncomingRelationKey
 } from './incoming-documents-utils'
 
@@ -48,6 +55,8 @@ const createEmptyDocument = (soDen: number): EditableIncomingDocument => ({
   trich_yeu: null,
   urgency_id: null,
   urgency_name: null,
+  urgency_color: null,
+  urgency_days: null,
   confidentiality_id: null,
   confidentiality_name: null,
   delivery_id: null,
@@ -125,6 +134,8 @@ export function IncomingDocuments(): JSX.Element {
   const [drafts, setDrafts] = useState<Record<number, Partial<IncomingDocumentsData>>>({})
   const [activeEditingId, setActiveEditingId] = useState<number | null>(null)
   const [validationErrors, setValidationErrors] = useState<IncomingValidationErrors>({})
+  const [documentToDelete, setDocumentToDelete] = useState<EditableIncomingDocument | null>(null)
+  const manualDeadlineIdsRef = useRef<Set<number>>(new Set())
 
   const incomingDocuments = useIncomingDocuments({
     page: pagination.page,
@@ -133,13 +144,12 @@ export function IncomingDocuments(): JSX.Element {
   })
   const createMutation = useCreateIncomingDocument()
   const updateMutation = useUpdateIncomingDocument()
+  const deleteMutation = useDeleteIncomingDocument()
+  const serverDocuments = incomingDocuments.data?.data
 
   const documents = useMemo(
-    () =>
-      newDocument
-        ? [newDocument, ...(incomingDocuments.data?.data ?? [])]
-        : (incomingDocuments.data?.data ?? []),
-    [incomingDocuments.data?.data, newDocument]
+    () => (newDocument ? [newDocument, ...(serverDocuments ?? [])] : (serverDocuments ?? [])),
+    [serverDocuments, newDocument]
   )
 
   const getDocumentWithDraft = useCallback(
@@ -183,10 +193,17 @@ export function IncomingDocuments(): JSX.Element {
   const handleChange = useCallback(
     (id: number | undefined, field: EditableIncomingField, value: string | number | null): void => {
       if (typeof id === 'number') {
+        if (field === 'han_xu_ly') {
+          manualDeadlineIdsRef.current.add(id)
+        }
         setValidationErrors((current) => {
-          if (!current[id]?.[field]) return current
-          const next = { ...current, [id]: { ...current[id] } }
+          const rowErrors = current[id]
+          if (!rowErrors?.[field] && !(field === 'ngay_den' && rowErrors?.han_xu_ly)) return current
+          const next = { ...current, [id]: { ...rowErrors } }
           delete next[id][field]
+          if (field === 'ngay_den') {
+            delete next[id].han_xu_ly
+          }
           return next
         })
       }
@@ -202,55 +219,166 @@ export function IncomingDocuments(): JSX.Element {
 
       if (id === newDocument?.id) {
         if (typeof id === 'number') setActiveEditingId(id)
-        setNewDocument((document) => (document ? { ...document, [field]: parsedValue } : document))
+        setNewDocument((document) => {
+          if (!document) return document
+          if (field === 'ngay_den' && typeof id === 'number') {
+            const nextNgayDen = typeof parsedValue === 'string' ? parsedValue : null
+            const shouldRecalc = shouldAutoRecalculateIncomingDeadline({
+              isManuallyEdited: manualDeadlineIdsRef.current.has(id),
+              currentDeadline: document.han_xu_ly,
+              previousNgayDen: document.ngay_den,
+              urgencyId: document.urgency_id,
+              urgencyDays: document.urgency_days
+            })
+            const nextDeadline = shouldRecalc
+              ? calculateIncomingDeadline(nextNgayDen, document.urgency_days)
+              : undefined
+            return {
+              ...document,
+              ngay_den: nextNgayDen,
+              ...(nextDeadline !== undefined ? { han_xu_ly: nextDeadline } : {})
+            }
+          }
+          return { ...document, [field]: parsedValue }
+        })
         return
       }
 
       if (typeof id === 'number') {
         setActiveEditingId(id)
-        setDrafts((current) => ({
-          ...current,
-          [id]: { ...current[id], [field]: parsedValue }
-        }))
+        const sourceRow =
+          field === 'ngay_den' ? serverDocuments?.find((doc) => doc.id === id) : undefined
+        setDrafts((current) => {
+          const currentDraft = current[id]
+          if (field === 'ngay_den') {
+            const nextNgayDen = typeof parsedValue === 'string' ? parsedValue : null
+            const currentNgayDen =
+              currentDraft && 'ngay_den' in currentDraft
+                ? currentDraft.ngay_den
+                : sourceRow?.ngay_den
+            const currentDeadline =
+              currentDraft && 'han_xu_ly' in currentDraft
+                ? currentDraft.han_xu_ly
+                : sourceRow?.han_xu_ly
+            const currentUrgencyId =
+              currentDraft && 'urgency_id' in currentDraft
+                ? currentDraft.urgency_id
+                : sourceRow?.urgency_id
+            const currentUrgencyDays =
+              currentDraft && 'urgency_days' in currentDraft
+                ? currentDraft.urgency_days
+                : sourceRow?.urgency_days
+
+            const shouldRecalc = shouldAutoRecalculateIncomingDeadline({
+              isManuallyEdited: manualDeadlineIdsRef.current.has(id),
+              currentDeadline,
+              previousNgayDen: currentNgayDen,
+              urgencyId: currentUrgencyId,
+              urgencyDays: currentUrgencyDays
+            })
+            const nextDeadline = shouldRecalc
+              ? calculateIncomingDeadline(nextNgayDen, currentUrgencyDays)
+              : undefined
+
+            return {
+              ...current,
+              [id]: {
+                ...currentDraft,
+                ngay_den: nextNgayDen,
+                ...(nextDeadline !== undefined ? { han_xu_ly: nextDeadline } : {})
+              }
+            }
+          }
+          return {
+            ...current,
+            [id]: { ...currentDraft, [field]: parsedValue }
+          }
+        })
       }
     },
-    [newDocument?.id]
+    [newDocument?.id, serverDocuments]
   )
 
   const handleRelationChange = useCallback(
-    (id: number | undefined, relation: IncomingRelationKey, value: RelationComboboxValue): void => {
+    (id: number | undefined, relation: IncomingRelationKey, value: UrgencyRelationValue): void => {
       const { idField, nameField } = INCOMING_RELATION_FIELDS[relation]
+      const isUrgency = relation === 'urgency'
+      const hasSelectedUrgency = isUrgency && value.id !== null && typeof value.days === 'number'
 
       if (typeof id === 'number') {
+        if (hasSelectedUrgency) {
+          manualDeadlineIdsRef.current.delete(id)
+        }
         setValidationErrors((current) => {
-          if (!current[id]?.[idField] && !current[id]?.[nameField]) return current
-          const next = { ...current, [id]: { ...current[id] } }
+          const rowErrors = current[id]
+          if (
+            !rowErrors?.[idField] &&
+            !rowErrors?.[nameField] &&
+            !(hasSelectedUrgency && rowErrors?.han_xu_ly)
+          ) {
+            return current
+          }
+          const next = { ...current, [id]: { ...rowErrors } }
           delete next[id][idField]
           delete next[id][nameField]
+          if (hasSelectedUrgency) {
+            delete next[id].han_xu_ly
+          }
           return next
         })
       }
 
       const patch: Partial<IncomingDocumentsData> = {
         [idField]: value.id,
-        [nameField]: value.label
+        [nameField]: value.label,
+        ...(isUrgency
+          ? {
+              urgency_days: hasSelectedUrgency ? value.days : null,
+              urgency_color: hasSelectedUrgency ? (value.color ?? null) : null
+            }
+          : {})
       }
 
       if (id === newDocument?.id) {
         if (typeof id === 'number') setActiveEditingId(id)
-        setNewDocument((document) => (document ? { ...document, ...patch } : document))
+        setNewDocument((document) => {
+          if (!document) return document
+          const nextDeadline = hasSelectedUrgency
+            ? calculateIncomingDeadline(document.ngay_den, value.days)
+            : undefined
+          return {
+            ...document,
+            ...patch,
+            ...(nextDeadline !== undefined ? { han_xu_ly: nextDeadline } : {})
+          }
+        })
         return
       }
 
       if (typeof id === 'number') {
         setActiveEditingId(id)
-        setDrafts((current) => ({
-          ...current,
-          [id]: { ...current[id], ...patch }
-        }))
+        const sourceRow = hasSelectedUrgency
+          ? serverDocuments?.find((doc) => doc.id === id)
+          : undefined
+        setDrafts((current) => {
+          const currentDraft = current[id]
+          const effectiveNgayDen =
+            currentDraft && 'ngay_den' in currentDraft ? currentDraft.ngay_den : sourceRow?.ngay_den
+          const nextDeadline = hasSelectedUrgency
+            ? calculateIncomingDeadline(effectiveNgayDen, value.days)
+            : undefined
+          return {
+            ...current,
+            [id]: {
+              ...currentDraft,
+              ...patch,
+              ...(nextDeadline !== undefined ? { han_xu_ly: nextDeadline } : {})
+            }
+          }
+        })
       }
     },
-    [newDocument?.id]
+    [newDocument?.id, serverDocuments]
   )
 
   const handleSave = async (row: EditableIncomingDocument): Promise<void> => {
@@ -339,6 +467,7 @@ export function IncomingDocuments(): JSX.Element {
         void _isNew
         void _createdAt
         await createMutation.mutateAsync(data)
+        if (typeof rowId === 'number') manualDeadlineIdsRef.current.delete(rowId)
         setNewDocument(null)
         setActiveEditingId(null)
         toast.success('Tạo văn bản đến thành công!')
@@ -348,6 +477,7 @@ export function IncomingDocuments(): JSX.Element {
           id: documentId,
           data: drafts[documentId] ?? {}
         })
+        manualDeadlineIdsRef.current.delete(documentId)
         setDrafts((current) => {
           const next = { ...current }
           delete next[documentId]
@@ -364,6 +494,9 @@ export function IncomingDocuments(): JSX.Element {
 
   const handleCancel = useCallback(
     (id: number | undefined): void => {
+      if (typeof id === 'number') {
+        manualDeadlineIdsRef.current.delete(id)
+      }
       if (id === newDocument?.id) {
         setNewDocument(null)
         setActiveEditingId(null)
@@ -411,6 +544,50 @@ export function IncomingDocuments(): JSX.Element {
     },
     [getDocumentWithDraft]
   )
+
+  const handleRequestDelete = useCallback((row: EditableIncomingDocument): void => {
+    if (row.isNew || typeof row.id !== 'number') return
+    setDocumentToDelete(row)
+  }, [])
+
+  const handleConfirmDelete = async (): Promise<void> => {
+    const id = documentToDelete?.id
+    if (typeof id !== 'number') return
+
+    try {
+      const result = await deleteMutation.mutateAsync(id)
+      if (!result.success) {
+        toast.error('Không tìm thấy văn bản đến để xóa.')
+        setDocumentToDelete(null)
+        return
+      }
+
+      manualDeadlineIdsRef.current.delete(id)
+      setDrafts((current) => {
+        if (!(id in current)) return current
+        const next = { ...current }
+        delete next[id]
+        return next
+      })
+      setValidationErrors((current) => {
+        if (!(id in current)) return current
+        const next = { ...current }
+        delete next[id]
+        return next
+      })
+      setActiveEditingId((current) => (current === id ? null : current))
+
+      if ((incomingDocuments.data?.data.length ?? 0) <= 1 && pagination.page > 1) {
+        setPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))
+      }
+
+      setDocumentToDelete(null)
+      toast.success('Xóa văn bản đến thành công!')
+    } catch (error) {
+      console.error('Lỗi xóa văn bản đến:', error)
+      toast.error('Có lỗi xảy ra khi xóa văn bản đến.')
+    }
+  }
 
   const stats = useMemo(() => {
     let chuaXuLy = 0
@@ -563,6 +740,7 @@ export function IncomingDocuments(): JSX.Element {
           onRelationChange={handleRelationChange}
           onCancel={handleCancel}
           onDownloadWord={(row) => void handleDownloadWord(row)}
+          onDelete={handleRequestDelete}
         />
       </CatalogRelationProvider>
 
@@ -620,6 +798,24 @@ export function IncomingDocuments(): JSX.Element {
           </div>
         </div>
       ) : null}
+
+      <DeleteAlertModal
+        isOpen={Boolean(documentToDelete)}
+        onClose={() => setDocumentToDelete(null)}
+        onConfirm={() => void handleConfirmDelete()}
+        loading={deleteMutation.isPending}
+        confirmDelaySeconds={5}
+        title="Xóa công văn đến này?"
+        description={
+          <>
+            Bạn có chắc chắn muốn xóa công văn đến{' '}
+            <span className="font-semibold text-foreground">
+              {formatIncomingDocumentDeleteSummary(documentToDelete)}
+            </span>
+            ? Hành động này không thể hoàn tác và dữ liệu sẽ bị xóa vĩnh viễn.
+          </>
+        }
+      />
     </div>
   )
 }

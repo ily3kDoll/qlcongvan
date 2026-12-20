@@ -24,7 +24,8 @@ export function UpdateUrgencyLevelsDialog({
         urgencyLevel
           ? {
               do_khan: urgencyLevel.do_khan,
-              so_ngay_xu_ly: urgencyLevel.so_ngay_xu_ly
+              so_ngay_xu_ly: urgencyLevel.so_ngay_xu_ly,
+              mau_sac: urgencyLevel.mau_sac ?? null
             }
           : undefined
       }

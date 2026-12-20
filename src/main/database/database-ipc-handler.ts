@@ -3,10 +3,15 @@ import {
   getCurrentDbDir,
   changeStorageDirectory,
   exportDatabaseToFile,
-  importDatabaseFromFile
+  importDatabaseFromFile,
+  initDatabase
 } from './db'
-import { initDatabase } from './db'
 import { IPC_CHANNELS } from '../../shared/constants'
+import { type DatabaseImportMode } from '../../shared/type'
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback
+}
 
 export function registerDatabaseIpcHandlers(): void {
   // Lấy đường dẫn đang lưu hiện tại
@@ -30,8 +35,8 @@ export function registerDatabaseIpcHandlers(): void {
     try {
       await changeStorageDirectory(filePaths[0], true)
       return { success: true, path: getCurrentDbDir() }
-    } catch (error: any) {
-      return { success: false, error: error.message }
+    } catch (error: unknown) {
+      return { success: false, error: getErrorMessage(error, 'Không thể đổi thư mục lưu trữ.') }
     }
   })
 
@@ -55,31 +60,41 @@ export function registerDatabaseIpcHandlers(): void {
     try {
       await exportDatabaseToFile(filePath)
       return { success: true, filePath }
-    } catch (error: any) {
-      return { success: false, error: error.message }
+    } catch (error: unknown) {
+      return { success: false, error: getErrorMessage(error, 'Xuất file sao lưu thất bại.') }
     }
   })
 
-  // 3. Nhập file backup dữ liệu
-  ipcMain.handle('db:import-data', async (event) => {
-    const win = BrowserWindow.fromWebContents(event.sender)
-    const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
-      title: 'Chọn file sao lưu để khôi phục',
-      properties: ['openFile'],
-      filters: [{ name: 'PGlite Backup Archive', extensions: ['tar.gz', 'tgz'] }]
-    })
+  // 3. Nhập file backup dữ liệu (mặc định gộp dữ liệu, tùy chọn ghi đè toàn bộ)
+  ipcMain.handle(
+    IPC_CHANNELS.DATABASE.IMPORT_DATA,
+    async (event, mode: DatabaseImportMode = 'merge') => {
+      const importMode: DatabaseImportMode = mode === 'overwrite' ? 'overwrite' : 'merge'
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
+        title:
+          importMode === 'overwrite'
+            ? 'Chọn file sao lưu để ghi đè dữ liệu'
+            : 'Chọn file sao lưu để gộp dữ liệu',
+        properties: ['openFile'],
+        filters: [{ name: 'PGlite Backup Archive', extensions: ['tar.gz', 'tgz'] }]
+      })
 
-    if (canceled || filePaths.length === 0) {
-      return { success: false, canceled: true }
-    }
+      if (canceled || filePaths.length === 0) {
+        return { success: false, canceled: true }
+      }
 
-    try {
-      await importDatabaseFromFile(filePaths[0])
-      return { success: true }
-    } catch (error: any) {
-      // Nếu file lỗi, khởi động lại DB rỗng/hiện tại để app không bị treo
-      await initDatabase()
-      return { success: false, error: error.message }
+      try {
+        const result = await importDatabaseFromFile(filePaths[0], importMode)
+        return { success: true, mode: result.mode, summary: result.summary }
+      } catch (error: unknown) {
+        // Đảm bảo DB hiện tại vẫn sẵn sàng nếu thao tác nhập gặp lỗi
+        await initDatabase()
+        return {
+          success: false,
+          error: getErrorMessage(error, 'File sao lưu không hợp lệ hoặc bị hỏng.')
+        }
+      }
     }
-  })
+  )
 }

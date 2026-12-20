@@ -32,18 +32,34 @@ export const incomingDocumentsKeys = {
 type IncomingDocumentSavePayload = Partial<Omit<IncomingDocumentsData, 'id' | 'created_at'>>
 
 const RELATION_CACHE_KEYS = [
-  { idField: 'partner_id', nameField: 'partner_name', queryKey: partnersKeys.lists() },
-  { idField: 'type_id', nameField: 'type_name', queryKey: documentTypeKeys.lists() },
-  { idField: 'urgency_id', nameField: 'urgency_name', queryKey: urgencyLevelsKeys.lists() },
+  { idField: 'partner_id', nameField: 'partner_name', getQueryKey: () => partnersKeys.lists() },
+  { idField: 'type_id', nameField: 'type_name', getQueryKey: () => documentTypeKeys.lists() },
+  {
+    idField: 'urgency_id',
+    nameField: 'urgency_name',
+    getQueryKey: () => urgencyLevelsKeys.lists()
+  },
   {
     idField: 'confidentiality_id',
     nameField: 'confidentiality_name',
-    queryKey: confidentialityLevelsKeys.lists()
+    getQueryKey: () => confidentialityLevelsKeys.lists()
   },
-  { idField: 'delivery_id', nameField: 'delivery_name', queryKey: deliveryMethodsKeys.lists() },
-  { idField: 'requirement_id', nameField: 'requirement_name', queryKey: requirementKeys.lists() },
-  { idField: 'department_id', nameField: 'department_name', queryKey: departmentKeys.lists() },
-  { idField: 'people_id', nameField: 'people_name', queryKey: peopleKeys.lists() }
+  {
+    idField: 'delivery_id',
+    nameField: 'delivery_name',
+    getQueryKey: () => deliveryMethodsKeys.lists()
+  },
+  {
+    idField: 'requirement_id',
+    nameField: 'requirement_name',
+    getQueryKey: () => requirementKeys.lists()
+  },
+  {
+    idField: 'department_id',
+    nameField: 'department_name',
+    getQueryKey: () => departmentKeys.lists()
+  },
+  { idField: 'people_id', nameField: 'people_name', getQueryKey: () => peopleKeys.lists() }
 ] as const
 
 function invalidatePendingRelationCaches(payload: IncomingDocumentSavePayload): void {
@@ -52,7 +68,7 @@ function invalidatePendingRelationCaches(payload: IncomingDocumentSavePayload): 
     const hasId = typeof idValue === 'number' && idValue > 0
     const rawLabel = payload[relation.nameField]
     if (!hasId && typeof rawLabel === 'string' && rawLabel.trim().length > 0) {
-      queryClient.invalidateQueries({ queryKey: relation.queryKey })
+      queryClient.invalidateQueries({ queryKey: relation.getQueryKey() })
     }
   }
 }
@@ -120,7 +136,8 @@ export function useDeleteIncomingDocument(): UseMutationResult<
   return useMutation({
     mutationFn: (id: number) =>
       window.api.incomingDocuments.deleteOne(id) as Promise<{ success: boolean; id: number }>,
-    onSuccess: () => {
+    onSuccess: (_result, id) => {
+      queryClient.removeQueries({ queryKey: incomingDocumentsKeys.detail(id) })
       queryClient.invalidateQueries({ queryKey: incomingDocumentsKeys.lists() })
       queryClient.invalidateQueries({ queryKey: statisticsKeys.all })
     }

@@ -1,4 +1,5 @@
 import { type Transaction } from '@electric-sql/pglite'
+import { getUrgencyColorByDays } from '../../shared/urgency-color'
 
 export interface SimpleCategoryTableConfig {
   table:
@@ -47,10 +48,10 @@ export async function resolveOrCreateSimpleCategory(
   const createdAt = new Date().toISOString()
   if (config.table === 'urgency_levels') {
     const inserted = await tx.query<{ id: number }>(
-      `INSERT INTO urgency_levels (do_khan, so_ngay_xu_ly, created_at)
-       VALUES ($1, 0, $2)
+      `INSERT INTO urgency_levels (do_khan, so_ngay_xu_ly, mau_sac, created_at)
+       VALUES ($1, 0, $2, $3)
        RETURNING id`,
-      [label, createdAt]
+      [label, getUrgencyColorByDays(0), createdAt]
     )
     return inserted.rows[0]?.id ?? null
   }

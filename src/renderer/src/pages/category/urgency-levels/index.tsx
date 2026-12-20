@@ -5,6 +5,7 @@ import {
   useUrgencyLevels,
   useUpdateUrgencyLevel
 } from '@/apis/urgency-levels'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DataTable, DataTableFeatures, SearchFilterItem } from '@/components/ui/data-table'
 import { DeleteAlertModal } from '@/components/ui/delete-alert-modal'
@@ -19,6 +20,7 @@ import {
 import { queryClient } from '@/lib/utils'
 import { UrgencyLevelsFormValues } from '@/schemas/urgency-levels'
 import { UrgencyLevelsData } from '@shared/type'
+import { hexToRgba, resolveUrgencyColor } from '@shared/urgency-color'
 import { createColumnHelper } from '@tanstack/react-table'
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -92,7 +94,36 @@ export function UrgencyLevels() {
       header: 'Độ khẩn'
     }),
     columnHelper.accessor('so_ngay_xu_ly', {
-      header: 'Số ngày xử lý'
+      header: 'Số ngày xử lý',
+      cell: ({ getValue }) => `${getValue()} ngày`
+    }),
+    columnHelper.accessor('mau_sac', {
+      header: 'Màu sắc',
+      cell: ({ row }) => {
+        const item = row.original
+        const color = resolveUrgencyColor(item.mau_sac, item.so_ngay_xu_ly) ?? '#dc2626'
+        return (
+          <div className="flex items-center gap-2">
+            <Badge
+              variant="outline"
+              className="gap-1.5 whitespace-nowrap"
+              style={{
+                backgroundColor: hexToRgba(color, 0.12),
+                borderColor: hexToRgba(color, 0.45),
+                color
+              }}
+            >
+              <span
+                className="size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: color }}
+                aria-hidden="true"
+              />
+              {item.do_khan}
+            </Badge>
+            <span className="font-mono text-xs text-muted-foreground uppercase">{color}</span>
+          </div>
+        )
+      }
     }),
     columnHelper.display({
       id: 'actions',

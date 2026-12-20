@@ -7,7 +7,9 @@ import {
   CheckSquare,
   FileText,
   Files,
+  FolderOpen,
   Home,
+  Layers,
   Lock,
   Send,
   Share2,
@@ -23,6 +25,7 @@ export type NavigationItem = {
 
 export type NavigationGroup = {
   label: string
+  icon?: LucideIcon
   items: readonly NavigationItem[]
 }
 
@@ -33,6 +36,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
   },
   {
     label: 'Văn bản',
+    icon: FolderOpen,
     items: [
       { label: 'Lịch', path: '/schedules', icon: Calendar },
       { label: 'Văn bản đến', path: '/incoming-documents', icon: FileText },
@@ -42,6 +46,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
   },
   {
     label: 'Thêm',
+    icon: Layers,
     items: [
       { label: 'Đơn vị / phòng ban', path: '/departments', icon: Building2 },
       { label: 'Người xử lý / người ký', path: '/people', icon: Users },

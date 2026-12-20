@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import {
   Database,
   FolderOpen,
@@ -7,7 +7,10 @@ import {
   Copy,
   Check,
   Loader2,
-  AlertTriangle
+  AlertTriangle,
+  GitMerge,
+  RotateCcw,
+  CheckCircle2
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -25,43 +28,61 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { toast } from 'sonner' // Hoặc dùng useToast() nếu bạn dùng Shadcn Toast
+import { Badge } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
+import {
+  type DatabaseImportMode,
+  type DatabaseMergeEntityStats,
+  type DatabaseMergeSummary
+} from '../../../shared/type'
+import { toast } from 'sonner'
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback
+}
+
+interface SummaryRowItem {
+  label: string
+  stats: DatabaseMergeEntityStats
+}
+
+function getSummaryRows(summary: DatabaseMergeSummary): SummaryRowItem[] {
+  return [
+    { label: 'Văn bản đến', stats: summary.incomingDocuments },
+    { label: 'Văn bản đi', stats: summary.outgoingDocuments },
+    { label: 'Đơn vị', stats: summary.categories.departments },
+    { label: 'Cơ quan / Đối tác', stats: summary.categories.partners },
+    { label: 'Nhân sự', stats: summary.categories.people },
+    { label: 'Loại văn bản', stats: summary.categories.documentTypes },
+    { label: 'Độ khẩn', stats: summary.categories.urgencyLevels },
+    { label: 'Độ mật', stats: summary.categories.confidentialityLevels },
+    { label: 'Hình thức gửi', stats: summary.categories.deliveryMethods },
+    { label: 'Yêu cầu xử lý', stats: summary.categories.requirements }
+  ]
+}
 
 export function DatabaseManagerDropdown(): React.JSX.Element {
   const [storagePath, setStoragePath] = useState<string>('')
   const [isStorageDialogOpen, setIsStorageDialogOpen] = useState(false)
-  const [isImportConfirmOpen, setIsImportConfirmOpen] = useState(false)
+  const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
+  const [importMode, setImportMode] = useState<DatabaseImportMode>('merge')
+  const [mergeSummary, setMergeSummary] = useState<DatabaseMergeSummary | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  // Lấy đường dẫn lưu trữ hiện tại khi mở Dialog
-  const fetchStoragePath = async (): Promise<void> => {
-    try {
-      const currentPath = await window.api.database.getStoragePath()
-      setStoragePath(currentPath)
-    } catch (error) {
-      console.error('Không thể lấy đường dẫn lưu trữ:', error)
-    }
+  // Mở Dialog và lấy đường dẫn lưu trữ hiện tại
+  const handleOpenStorageDialog = (): void => {
+    setIsStorageDialogOpen(true)
+    void window.api.database
+      .getStoragePath()
+      .then((currentPath) => setStoragePath(currentPath))
+      .catch((error) => {
+        console.error('Không thể lấy đường dẫn lưu trữ:', error)
+      })
   }
-
-  useEffect(() => {
-    if (isStorageDialogOpen) {
-      fetchStoragePath()
-    }
-  }, [isStorageDialogOpen])
 
   // Sao chép đường dẫn vào clipboard
   const handleCopyPath = async (): Promise<void> => {
@@ -76,7 +97,6 @@ export function DatabaseManagerDropdown(): React.JSX.Element {
     setIsLoading(true)
     try {
       const res = await window.api.database.selectStorageDir()
-      console.log(res)
       if (res.success && res.path) {
         setStoragePath(res.path)
         toast.success('Đã di chuyển thư mục lưu trữ dữ liệu thành công!')
@@ -86,9 +106,8 @@ export function DatabaseManagerDropdown(): React.JSX.Element {
       } else if (!res.canceled) {
         toast.error(res.error || 'Không thể đổi thư mục lưu trữ.')
       }
-    } catch (error: any) {
-      console.log(error)
-      toast.error(error?.message || 'Đã xảy ra lỗi khi đổi thư mục.')
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Đã xảy ra lỗi khi đổi thư mục.'))
     } finally {
       setIsLoading(false)
     }
@@ -104,33 +123,49 @@ export function DatabaseManagerDropdown(): React.JSX.Element {
       } else if (!res.canceled) {
         toast.error(res.error || 'Xuất file sao lưu thất bại.')
       }
-    } catch (error: any) {
-      toast.error(error?.message || 'Đã xảy ra lỗi khi xuất dữ liệu.')
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Đã xảy ra lỗi khi xuất dữ liệu.'))
     } finally {
       setIsLoading(false)
     }
   }
 
-  // 3. Nhập file backup (.tar.gz)
+  const handleOpenImportDialog = (): void => {
+    setImportMode('merge')
+    setIsImportDialogOpen(true)
+  }
+
+  // 3. Nhập file backup (.tar.gz) theo chế độ đã chọn
   const handleImportData = async (): Promise<void> => {
     setIsLoading(true)
     try {
-      const res = await window.api.database.importData()
+      const res = await window.api.database.importData(importMode)
       if (res.success) {
-        toast.success('Khôi phục dữ liệu thành công! Đang tải lại ứng dụng...')
-        setIsImportConfirmOpen(false)
-        setTimeout(() => {
-          window.location.reload()
-        }, 600)
+        setIsImportDialogOpen(false)
+        if (res.mode === 'merge' && res.summary) {
+          setMergeSummary(res.summary)
+        } else {
+          toast.success('Khôi phục dữ liệu thành công! Đang tải lại ứng dụng...')
+          setTimeout(() => {
+            window.location.reload()
+          }, 600)
+        }
       } else if (!res.canceled) {
         toast.error(res.error || 'File sao lưu không hợp lệ hoặc bị hỏng.')
       }
-    } catch (error: any) {
-      toast.error(error?.message || 'Đã xảy ra lỗi khi nhập dữ liệu.')
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Đã xảy ra lỗi khi nhập dữ liệu.'))
     } finally {
       setIsLoading(false)
     }
   }
+
+  const handleCloseSummaryAndReload = (): void => {
+    setMergeSummary(null)
+    window.location.reload()
+  }
+
+  const summaryRows = mergeSummary ? getSummaryRows(mergeSummary) : []
 
   return (
     <>
@@ -151,10 +186,7 @@ export function DatabaseManagerDropdown(): React.JSX.Element {
           <DropdownMenuLabel>Quản lý cơ sở dữ liệu</DropdownMenuLabel>
           <DropdownMenuSeparator />
 
-          <DropdownMenuItem
-            onClick={() => setIsStorageDialogOpen(true)}
-            className="cursor-pointer gap-2"
-          >
+          <DropdownMenuItem onClick={handleOpenStorageDialog} className="cursor-pointer gap-2">
             <FolderOpen className="h-4 w-4 text-muted-foreground" />
             <span>Vị trí lưu trữ dữ liệu</span>
           </DropdownMenuItem>
@@ -171,7 +203,7 @@ export function DatabaseManagerDropdown(): React.JSX.Element {
           </DropdownMenuItem>
 
           <DropdownMenuItem
-            onClick={() => setIsImportConfirmOpen(true)}
+            onClick={handleOpenImportDialog}
             disabled={isLoading}
             className="cursor-pointer gap-2 text-amber-600 focus:text-amber-600"
           >
@@ -246,36 +278,232 @@ export function DatabaseManagerDropdown(): React.JSX.Element {
         </DialogContent>
       </Dialog>
 
-      {/* ALERT DIALOG 2: XÁC NHẬN TRƯỚC KHI NHẬP FILE BACKUP */}
-      <AlertDialog open={isImportConfirmOpen} onOpenChange={setIsImportConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2 text-amber-600">
-              <AlertTriangle className="h-5 w-5" />
-              Xác nhận khôi phục dữ liệu
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Toàn bộ dữ liệu văn bản hiện tại sẽ bị <strong>ghi đè hoàn toàn</strong> bởi dữ liệu
-              từ file sao lưu (<code>.tar.gz</code>). Bạn nên xuất một bản sao lưu hiện tại trước
-              khi thực hiện thao tác này.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isLoading}>Hủy</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault()
-                handleImportData()
-              }}
+      {/* DIALOG 2: CHỌN CHẾ ĐỘ NHẬP / KHÔI PHỤC FILE BACKUP */}
+      <Dialog
+        open={isImportDialogOpen}
+        onOpenChange={(open) => {
+          if (!isLoading) setIsImportDialogOpen(open)
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Upload className="h-5 w-5 text-primary" />
+              Nhập / Khôi phục dữ liệu
+            </DialogTitle>
+            <DialogDescription>
+              Chọn chế độ xử lý khi nhập dữ liệu từ file sao lưu (<code>.tar.gz</code>).
+            </DialogDescription>
+          </DialogHeader>
+
+          <div role="radiogroup" aria-label="Chế độ nhập dữ liệu" className="space-y-3 py-1">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={importMode === 'merge'}
               disabled={isLoading}
-              className="gap-2 bg-amber-600 hover:bg-amber-700"
+              onClick={() => setImportMode('merge')}
+              className={cn(
+                'w-full rounded-lg border p-3.5 text-left transition-colors',
+                importMode === 'merge'
+                  ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                  : 'border-border hover:bg-muted/50'
+              )}
             >
-              {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-              Chọn file và khôi phục
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              <div className="flex items-start gap-3">
+                <GitMerge
+                  className={cn(
+                    'mt-0.5 h-5 w-5 shrink-0',
+                    importMode === 'merge' ? 'text-primary' : 'text-muted-foreground'
+                  )}
+                />
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-sm">Gộp dữ liệu</span>
+                    <Badge variant="secondary" className="text-[11px] font-normal">
+                      Mặc định
+                    </Badge>
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Giữ nguyên toàn bộ dữ liệu cũ trên máy, chỉ thêm văn bản và danh mục mới từ file
+                    sao lưu. Bản ghi trùng Số đến / Số ký hiệu hoặc danh mục đã có sẽ được bỏ qua;
+                    danh mục cũ đã xóa mềm sẽ tự khôi phục nếu văn bản mới có sử dụng.
+                  </p>
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={importMode === 'overwrite'}
+              disabled={isLoading}
+              onClick={() => setImportMode('overwrite')}
+              className={cn(
+                'w-full rounded-lg border p-3.5 text-left transition-colors',
+                importMode === 'overwrite'
+                  ? 'border-amber-600 bg-amber-50/70 ring-1 ring-amber-600 dark:bg-amber-950/30'
+                  : 'border-border hover:bg-muted/50'
+              )}
+            >
+              <div className="flex items-start gap-3">
+                <RotateCcw
+                  className={cn(
+                    'mt-0.5 h-5 w-5 shrink-0',
+                    importMode === 'overwrite' ? 'text-amber-600' : 'text-muted-foreground'
+                  )}
+                />
+                <div className="space-y-1">
+                  <span className="font-medium text-sm">Ghi đè toàn bộ</span>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Xóa toàn bộ dữ liệu hiện tại và khôi phục nguyên bản theo file sao lưu.
+                  </p>
+                </div>
+              </div>
+            </button>
+
+            {importMode === 'overwrite' && (
+              <div className="flex items-start gap-2.5 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <span>
+                  Toàn bộ dữ liệu văn bản hiện tại sẽ bị <strong>ghi đè hoàn toàn</strong>. Bạn nên
+                  xuất một bản sao lưu hiện tại trước khi thực hiện thao tác này.
+                </span>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsImportDialogOpen(false)}
+              disabled={isLoading}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              onClick={handleImportData}
+              disabled={isLoading}
+              className={cn(
+                'gap-2',
+                importMode === 'overwrite' && 'bg-amber-600 text-white hover:bg-amber-700'
+              )}
+            >
+              {isLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : importMode === 'merge' ? (
+                <GitMerge className="h-4 w-4" />
+              ) : (
+                <RotateCcw className="h-4 w-4" />
+              )}
+              {importMode === 'merge' ? 'Chọn file và gộp dữ liệu' : 'Chọn file và ghi đè'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* DIALOG 3: TÓM TẮT KẾT QUẢ GỘP DỮ LIỆU */}
+      <Dialog
+        open={mergeSummary !== null}
+        onOpenChange={(open) => {
+          if (!open) handleCloseSummaryAndReload()
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="h-5 w-5" />
+              Gộp dữ liệu thành công
+            </DialogTitle>
+            <DialogDescription>
+              Dữ liệu hiện tại đã được giữ nguyên và bổ sung thêm bản ghi mới từ file sao lưu.
+            </DialogDescription>
+          </DialogHeader>
+
+          {mergeSummary && (
+            <div className="space-y-4 py-1">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-lg border bg-emerald-50/70 p-2.5 text-center dark:bg-emerald-950/30">
+                  <div className="text-lg font-semibold text-emerald-700 dark:text-emerald-400">
+                    {mergeSummary.totals.added}
+                  </div>
+                  <div className="text-xs text-muted-foreground">Đã thêm mới</div>
+                </div>
+                <div className="rounded-lg border bg-muted/40 p-2.5 text-center">
+                  <div className="text-lg font-semibold">{mergeSummary.totals.skipped}</div>
+                  <div className="text-xs text-muted-foreground">Bỏ qua (trùng)</div>
+                </div>
+                <div className="rounded-lg border bg-blue-50/70 p-2.5 text-center dark:bg-blue-950/30">
+                  <div className="text-lg font-semibold text-blue-700 dark:text-blue-400">
+                    {mergeSummary.totals.restored}
+                  </div>
+                  <div className="text-xs text-muted-foreground">Khôi phục danh mục</div>
+                </div>
+              </div>
+
+              <div className="max-h-64 overflow-y-auto rounded-lg border">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-muted/80 text-xs text-muted-foreground backdrop-blur">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-medium">Nhóm dữ liệu</th>
+                      <th className="px-2.5 py-2 text-right font-medium">Thêm mới</th>
+                      <th className="px-2.5 py-2 text-right font-medium">Bỏ qua</th>
+                      <th className="px-3 py-2 text-right font-medium">Khôi phục</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {summaryRows.map((row) => {
+                      const hasChanges = row.stats.added > 0 || row.stats.restored > 0
+                      const isEmpty =
+                        row.stats.added === 0 && row.stats.skipped === 0 && row.stats.restored === 0
+                      return (
+                        <tr
+                          key={row.label}
+                          className={cn(
+                            isEmpty && 'text-muted-foreground/70',
+                            hasChanges && 'bg-emerald-50/30 dark:bg-emerald-950/15'
+                          )}
+                        >
+                          <td className="px-3 py-1.5 font-medium">{row.label}</td>
+                          <td className="px-2.5 py-1.5 text-right tabular-nums">
+                            {row.stats.added > 0 ? (
+                              <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                                +{row.stats.added}
+                              </span>
+                            ) : (
+                              0
+                            )}
+                          </td>
+                          <td className="px-2.5 py-1.5 text-right tabular-nums">
+                            {row.stats.skipped}
+                          </td>
+                          <td className="px-3 py-1.5 text-right tabular-nums">
+                            {row.stats.restored > 0 ? (
+                              <span className="font-medium text-blue-700 dark:text-blue-400">
+                                {row.stats.restored}
+                              </span>
+                            ) : (
+                              0
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button type="button" onClick={handleCloseSummaryAndReload}>
+              Đóng và tải lại ứng dụng
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

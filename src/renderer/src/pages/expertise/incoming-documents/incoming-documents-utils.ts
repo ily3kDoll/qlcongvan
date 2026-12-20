@@ -1,4 +1,4 @@
-import { getDaysDiffFromToday } from '@/lib/date'
+import { addDaysToDateInputValue, getDaysDiffFromToday, toDateInputValue } from '@/lib/date'
 import { IncomingDocumentsData } from '@shared/type'
 
 export const INCOMING_RELATION_FIELDS = {
@@ -13,6 +13,36 @@ export const INCOMING_RELATION_FIELDS = {
 } as const
 
 export type IncomingRelationKey = keyof typeof INCOMING_RELATION_FIELDS
+
+export function calculateIncomingDeadline(
+  ngayDen: string | Date | null | undefined,
+  urgencyDays: number | null | undefined
+): string | null {
+  if (typeof urgencyDays !== 'number' || !Number.isFinite(urgencyDays) || urgencyDays < 0) {
+    return null
+  }
+  return addDaysToDateInputValue(ngayDen, urgencyDays)
+}
+
+export function shouldAutoRecalculateIncomingDeadline(params: {
+  isManuallyEdited: boolean
+  currentDeadline?: string | Date | null
+  previousNgayDen?: string | Date | null
+  urgencyId?: number | null
+  urgencyDays?: number | null
+}): boolean {
+  if (params.isManuallyEdited) return false
+  if (params.urgencyId == null || typeof params.urgencyDays !== 'number') return false
+
+  const normalizedDeadline = params.currentDeadline ? toDateInputValue(params.currentDeadline) : ''
+  if (!normalizedDeadline) return true
+
+  const previousExpectedDeadline = calculateIncomingDeadline(
+    params.previousNgayDen,
+    params.urgencyDays
+  )
+  return previousExpectedDeadline !== null && normalizedDeadline === previousExpectedDeadline
+}
 
 export function hasIncomingAssignee(doc: Partial<IncomingDocumentsData>): boolean {
   return Boolean(
@@ -55,4 +85,30 @@ export function getIncomingDocumentStatus(doc: Partial<IncomingDocumentsData>): 
     label: `Đang xử lý (Còn ${diffDays} ngày)`,
     className: 'bg-blue-50 text-blue-700 border-blue-200'
   }
+}
+
+export function formatIncomingDocumentDeleteSummary(
+  doc?: Partial<IncomingDocumentsData> | null
+): string {
+  if (!doc) return 'này'
+
+  const parts: string[] = []
+  if (doc.so_den != null) {
+    parts.push(`Số đến ${doc.so_den}`)
+  }
+  const soKyHieu = doc.so_ky_hieu_goc?.trim()
+  if (soKyHieu) {
+    parts.push(`(${soKyHieu})`)
+  }
+  const trichYeu = doc.trich_yeu?.trim()
+  if (trichYeu) {
+    const truncated = trichYeu.length > 100 ? `${trichYeu.slice(0, 100)}…` : trichYeu
+    parts.push(`— "${truncated}"`)
+  }
+
+  if (parts.length > 0) {
+    return parts.join(' ')
+  }
+
+  return doc.id != null ? `#${doc.id}` : 'này'
 }

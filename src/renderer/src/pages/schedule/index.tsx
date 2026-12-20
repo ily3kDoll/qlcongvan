@@ -84,6 +84,16 @@ const MONTHS = Array.from({ length: 12 }, (_, idx) => ({
 const CURRENT_YEAR = new Date().getFullYear()
 const YEARS = Array.from({ length: 8 }, (_, idx) => String(CURRENT_YEAR - 5 + idx))
 
+const WEEKDAY_LABELS: Record<number, string> = {
+  0: 'Chủ nhật',
+  1: 'Thứ 2',
+  2: 'Thứ 3',
+  3: 'Thứ 4',
+  4: 'Thứ 5',
+  5: 'Thứ 6',
+  6: 'Thứ 7'
+}
+
 const getIncomingDocumentStatus = (doc: Partial<IncomingDocumentsData>): DocumentStatusInfo => {
   if (!hasIncomingAssignee(doc)) {
     return {
@@ -428,6 +438,7 @@ export function Schedule(): React.JSX.Element {
       <FullCalendar
         ref={calendarRef}
         locale={viLocale}
+        firstDay={1}
         plugins={[dayGridPlugin]}
         initialView="dayGridMonth"
         events={events}
@@ -447,16 +458,11 @@ export function Schedule(): React.JSX.Element {
         allDayContent={(arg: AllDayContentArg) => (
           <span className="text-xs text-muted-foreground">{arg.text}</span>
         )}
-        dayHeaderContent={(arg: DayHeaderContentArg) => {
-          const isToday = arg.isToday
-          return (
-            <div className="flex gap-1 text-center">
-              <span className={cn('text-xs', !isToday && 'text-muted-foreground')}>
-                {arg.text.split(' ')[0]} {arg.date.getDate()}
-              </span>
-            </div>
-          )
-        }}
+        dayHeaderContent={(arg: DayHeaderContentArg) => (
+          <span className="text-xs font-medium text-muted-foreground">
+            {WEEKDAY_LABELS[arg.dow] ?? arg.text}
+          </span>
+        )}
         slotLabelContent={(arg: SlotLabelContentArg) => (
           <span className="text-xs text-muted-foreground">{arg.text}</span>
         )}
